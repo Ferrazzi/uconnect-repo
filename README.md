@@ -1,0 +1,18 @@
+# UConnect Download per UmbrelOS
+
+Questo repository è uno **store comunitario Umbrel**. Contiene l’app UConnect Download con interfaccia web e un’API usata dall’app Android UConnect. Il processo di download gira sul server.
+
+## Installazione
+
+1. In Umbrel apri **App Store → ⋯ → Store comunitari** e aggiungi `https://github.com/Ferrazzi/uconnect-repo`. Puoi usare anche **Applicazioni → Umbrel App Store → Aggiungi store comunitario** in UConnect con l’account proprietario.
+2. Apri lo store **UConnect** e installa **UConnect Download**.
+3. Nelle impostazioni dell’app, usa **Accesso cartelle** per selezionare la destinazione. La cartella deve essere scrivibile dall’utente del servizio (UID/GID 1000). La porta 8765 deve essere disponibile.
+4. Per aprire la coda dal pannello Umbrel, usa la password dell’app mostrata da Umbrel. Su Android apri **Trasferimenti → Sul server**. Se la sessione Android precede l’aggiornamento, accedi di nuovo per ottenere le credenziali del gateway delle app.
+
+Android e il pannello web mostrano la stessa coda, con avanzamento, velocità di download e upload e azioni **Pausa**, **Riprendi**, **Riprova**, **Annulla** e **Rimuovi dallo storico**. Rimuovere un torrent dalla coda conserva i file nella sua sottocartella `Torrent/<hash>`. Per i download HTTP, annullare una voce elimina il parziale e rimuovere una voce completata conserva il file scaricato. Un file HTTP che ha lo stesso nome di uno esistente viene salvato con un nuovo nome.
+
+Il servizio accetta link HTTP(S) pubblici sulle porte standard, link che terminano in `.torrent`, file `.torrent` BitTorrent v1 fino a 2 MiB e magnet BTIH. Transmission gestisce i trasferimenti BitTorrent nel suo container e mantiene la coda dopo i riavvii. La ripresa di un file HTTP parziale dipende dal supporto del sito a richieste Range con un ETag forte. Cambiare destinazione può richiedere di riscaricare i parziali. La coda e il pannello richiedono le credenziali Umbrel e dell’app.
+
+Il sorgente Android è nel [repository UConnect](https://github.com/Ferrazzi/uconnect).
+
+Riferimento ufficiale: [Aggiungere uno store comunitario](https://umbrel.com/support/apps/how-to-add-a-community-app-store).

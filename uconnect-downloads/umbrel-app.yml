@@ -1,0 +1,32 @@
+manifestVersion: 1
+id: uconnect-downloads
+name: UConnect Download
+icon: https://raw.githubusercontent.com/Ferrazzi/uconnect-repo/main/uconnect-downloads/icon.png
+version: "0.2.0"
+tagline: Manage links, torrents and magnets on your server
+description: >-
+  Manage HTTP and HTTPS links, BitTorrent files and magnet links from a shared
+  queue on the web or in UConnect for Android. Choose a destination folder in
+  the app settings. Active jobs and partial files stay on the server.
+category: networking
+port: 8765
+path: ""
+developer: UConnect
+website: https://github.com/Ferrazzi/uconnect-repo
+repo: https://github.com/Ferrazzi/uconnect-repo
+support: https://github.com/Ferrazzi/uconnect-repo/issues
+gallery: []
+releaseNotes: Shared download queue for HTTP links, BitTorrent v1 files and magnet links.
+defaultUsername: uconnect
+deterministicPassword: true
+storage:
+  dataRoot: data
+folderAccess:
+  - id: downloads
+    name: Download destination
+    note: The service can write the downloaded files to this folder.
+    mounts:
+      - service: web
+        targetPath: /downloads
+      - service: torrent
+        targetPath: /downloads

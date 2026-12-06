@@ -1,0 +1,34 @@
+services:
+  app_proxy:
+    environment:
+      APP_HOST: uconnect-downloads_web_1
+      APP_PORT: 8765
+  web:
+    image: python:3.13-alpine
+    restart: unless-stopped
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      UCONNECT_DOWNLOAD_KEY: ${APP_PASSWORD}
+      UCONNECT_TORRENT_HOST: uconnect-downloads_torrent_1
+      PYTHONUNBUFFERED: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ${APP_DATA_DIR}/data/program:/program:ro
+      - ${APP_DATA_DIR}/data/state:/state
+      - ${APP_DATA_DIR}/data/downloads:/downloads
+    command: ["python", "/program/service.py"]
+  torrent:
+    image: linuxserver/transmission:4.1.4@sha256:5b3c27a96c8a37c878a525ebf377a32032c3a3acfe845ecaa7c3eb10b09c2caa
+    restart: unless-stopped
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      USER: uconnect
+      PASS: ${APP_PASSWORD}
+      HOST_WHITELIST: uconnect-downloads_torrent_1
+    volumes:
+      - ${APP_DATA_DIR}/data/transmission:/config
+      - ${APP_DATA_DIR}/data/downloads:/downloads

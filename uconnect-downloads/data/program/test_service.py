@@ -1,0 +1,83 @@
+import http.client
+import io
+import json
+import pathlib
+import socket
+import tempfile
+import threading
+import unittest
+from unittest.mock import patch
+
+import service
+
+
+class QueueTests(unittest.TestCase):
+    def test_public_links_and_address_filter(self):
+        self.assertEqual(service.clean_url("https://example.com/a.zip").hostname, "example.com")
+        for value in ("file:///etc/hosts", "http://host:123/a", "https://user@example.com/a", "https://x/a b"):
+            with self.assertRaises(service.DownloadError):
+                service.clean_url(value)
+        with patch.object(socket, "getaddrinfo", return_value=[
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", 80))
+        ]):
+            with self.assertRaisesRegex(service.DownloadError, "address_not_public"):
+                service.public_address("fixture.invalid", 80)
+
+    def test_download_progress_and_collision(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = pathlib.Path(work)
+            queue = service.Queue(root / "state.db", root, start=False)
+            (root / "song.mp3").write_bytes(b"existing")
+            job = queue.add("https://example.com/song.mp3")
+            queue.change(job, "pause")
+            self.assertEqual(queue.jobs()[0]["status"], "paused")
+            queue.change(job, "resume")
+            with queue.db() as db:
+                db.execute("UPDATE jobs SET status='running' WHERE id=?", (job,))
+                task = db.execute("SELECT * FROM jobs WHERE id=?", (job,)).fetchone()
+            response = io.BytesIO(b"payload")
+            response.status = 200
+            response.getheader = lambda key, default="": {"Content-Length": "7"}.get(key, default)
+            with patch.object(service, "open_url", return_value=(response, response, None)):
+                queue.download(task)
+            record = queue.jobs()[0]
+            self.assertEqual((record["status"], record["received"], record["name"]), ("completed", 7, "song (1).mp3"))
+            self.assertEqual((root / "song.mp3").read_bytes(), b"existing")
+            self.assertEqual((root / "song (1).mp3").read_bytes(), b"payload")
+            queue.change(job, "forget")
+            self.assertEqual(queue.jobs(), [])
+            self.assertTrue((root / "song (1).mp3").is_file())
+
+    def test_api_requires_key_and_validates_operations(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = pathlib.Path(work)
+            server = service.ThreadingHTTPServer(("127.0.0.1", 0), service.Handler)
+            server.authorization = b"Bearer fixture-key-do-not-use"
+            server.queue = service.Queue(root / "state.db", root, start=False)
+            thread = threading.Thread(target=server.serve_forever)
+            thread.start()
+            connection = http.client.HTTPConnection(*server.server_address, timeout=3)
+            try:
+                connection.request("GET", "/api/jobs")
+                response = connection.getresponse()
+                self.assertEqual(response.status, 401)
+                response.read()
+                headers = {"Authorization": server.authorization.decode("ascii"), "Content-Type": "application/json"}
+                connection.request("POST", "/api/jobs", json.dumps({"url": "https://example.com/fixture.zip"}), headers)
+                response = connection.getresponse()
+                self.assertEqual(response.status, 201)
+                id_ = json.load(response)["id"]
+                connection.request("POST", "/api/jobs/" + id_ + "/cancel", "{}", headers)
+                response = connection.getresponse()
+                self.assertEqual(response.status, 200)
+                response.read()
+                self.assertEqual(server.queue.jobs()[0]["status"], "cancelled")
+            finally:
+                connection.close()
+                server.shutdown()
+                server.server_close()
+                thread.join()
+
+
+if __name__ == "__main__":
+    unittest.main()

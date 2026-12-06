@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UConnect Download</title>
+<style>
+  :root{color-scheme:dark;font:15px system-ui;background:#140e24;color:#f4efff}
+  *{box-sizing:border-box} body{max-width:940px;margin:auto;padding:1.5rem 1rem}
+  h1,h2,p{margin:0} h1{font-size:1.5rem} h2{font-size:1rem}
+  header,.bar,.rates,.row,.actions{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap}
+  header,.bar,.rates{justify-content:space-between}
+  header{margin-bottom:1.1rem}
+  form,.panel,.job{background:#211638;border:1px solid #443163;border-radius:14px;padding:.85rem;margin-bottom:.65rem}
+  label,small,.meta{color:#c4b4dd}
+  input,button,select{font:inherit;border-radius:9px;padding:.5rem .7rem}
+  input,select{border:1px solid #604885;background:#150d28;color:inherit}
+  input:not([type=file]){min-width:0;width:100%;margin:.35rem 0}
+  button{border:0;background:#754ee4;color:white;font-weight:650;cursor:pointer;min-height:2.4rem}
+  button.secondary{background:#392951}.job strong{overflow-wrap:anywhere}.job .filename{min-width:0;flex:1}
+  .job .row{align-items:flex-start}.dot{display:grid;place-items:center;flex:none;width:2.35rem;height:2.35rem;background:#3a285b;color:#dac6ff;border-radius:11px;font-weight:800}
+  .job .meta{display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap;margin-top:.25rem;font-size:.82rem}
+  .actions{margin-top:.55rem}.actions button{min-height:1.9rem;font-size:.82rem}
+  .rates{color:#d8c8ff;font-size:.85rem;margin:.75rem 0 0}.rates span{white-space:nowrap}
+  progress{display:block;width:100%;height:.55rem;margin:.45rem 0;accent-color:#b695ff}
+  #message{margin:.5rem 0;min-height:1.2rem;color:#ffcba5}
+  #compose[hidden]{display:none}
+  #compose label+input{max-width:100%}
+</style>
+</head>
+<body>
+<header>
+  <h1>UConnect Download</h1>
+  <button id="new" type="button" aria-controls="compose" aria-expanded="false">+ Aggiungi</button>
+</header>
+<form id="login">
+  <label for="key">Password dell’app Umbrel</label>
+  <input id="key" type="password" autocomplete="off" placeholder="Password mostrata da Umbrel">
+  <button type="submit">Apri coda</button>
+</form>
+<form id="compose" hidden>
+  <label for="url">Link HTTP(S), link .torrent o magnet</label>
+  <input id="url" type="text" inputmode="url" placeholder="https://… oppure magnet:…" autocomplete="off" maxlength="8192">
+  <label for="torrent">Oppure scegli un file .torrent</label>
+  <div class="row"><input id="torrent" type="file" accept=".torrent,application/x-bittorrent"></div>
+  <small>La destinazione si cambia nelle impostazioni di questa app su Umbrel.</small>
+  <div class="actions"><button type="submit">Avvia</button></div>
+</form>
+<div id="message" role="status"></div>
+<section class="panel" aria-label="Riepilogo attività">
+  <div class="bar">
+    <h2 id="count">Attività</h2>
+    <div class="row">
+      <label for="filter">Filtro</label>
+      <select id="filter"><option value="all">Tutte</option><option value="active">Attive</option>
+        <option value="paused">In pausa</option><option value="done">Completate</option><option value="failed">Errori</option></select>
+      <button type="button" class="secondary" id="refresh">Aggiorna</button>
+    </div>
+  </div>
+  <div class="rates"><span id="dl">↓ 0 B/s</span><span id="ul">↑ 0 B/s</span></div>
+</section>
+<main id="jobs"></main>
+<script>
+const key=document.getElementById('key'), url=document.getElementById('url');
+const upload=document.getElementById('torrent'), compose=document.getElementById('compose');
+const message=document.getElementById('message'), jobs=document.getElementById('jobs'), filter=document.getElementById('filter');
+const states={queued:'In coda',running:'Download',paused:'In pausa',completed:'Completato',failed:'Errore',cancelled:'Annullato',
+  seeding:'Seeding',metadata:'Ricerca metadati',checking:'Verifica'};
+const groups={active:['queued','running','seeding','metadata','checking'],paused:['paused'],done:['completed','seeding'],failed:['failed']};
+const actions={queued:[['pause','Pausa'],['cancel','Annulla']],running:[['pause','Pausa'],['cancel','Annulla']],
+  paused:[['resume','Riprendi'],['cancel','Annulla']],failed:[['retry','Riprova'],['forget','Rimuovi dalla cronologia']],
+  completed:[['forget','Rimuovi dalla cronologia']],cancelled:[['forget','Rimuovi dalla cronologia']],
+  seeding:[['pause','Ferma seeding'],['forget','Rimuovi dalla cronologia']],
+  metadata:[['pause','Pausa'],['cancel','Annulla']],checking:[['pause','Pausa'],['cancel','Annulla']]};
+const errors={torrent_engine_unavailable:'Il motore torrent non è raggiungibile. I download HTTP restano disponibili.',
+  torrent_duplicate:'Questo torrent è già in coda.',invalid_magnet:'Inserisci un magnet BitTorrent v1 valido.',
+  torrent_version_unsupported:'Questo formato BitTorrent non è supportato.',invalid_torrent:'File .torrent non valido o troppo grande.'};
+let current={jobs:[]}, busy=false;
+async function api(path,body) {
+  if(!key.value.trim()) throw Error('Inserisci la password dell’app.');
+  const headers={Authorization:'Bearer '+key.value.trim()};
+  const options={headers,redirect:'error',cache:'no-store'};
+  if(body!==undefined){options.method='POST';options.body=JSON.stringify(body);headers['Content-Type']='application/json'}
+  const response=await fetch(path,options);
+  if(!response.ok){
+    if(response.status===401)throw Error('Password dell’app non valida.');
+    const data=await response.json().catch(()=>({}));
+    throw Error(errors[data.error]||'Operazione non riuscita.');
+  }
+  return response.json();
+}
+function bytes(value){
+  const units=['B','KB','MB','GB','TB'];let i=0;
+  while(value>=1024&&i<units.length-1){value/=1024;i++}
+  return new Intl.NumberFormat('it',{maximumFractionDigits:i===0?0:1}).format(value)+' '+units[i];
+}
+function render(){
+    jobs.replaceChildren();
+    const shown=current.jobs.filter(job=>filter.value==='all'||groups[filter.value].includes(job.status));
+    document.getElementById('count').textContent=shown.length+' / '+current.jobs.length+' attività';
+    document.getElementById('dl').textContent='↓ '+bytes(current.download_speed||0)+'/s';
+    document.getElementById('ul').textContent='↑ '+bytes(current.upload_speed||0)+'/s';
+    if(!shown.length){jobs.textContent='Nessuna attività in questa vista';return}
+    for(const job of shown){
+      const card=document.createElement('article');card.className='job';
+      const row=document.createElement('div');row.className='row';
+      const dot=document.createElement('span');dot.className='dot';dot.setAttribute('aria-hidden','true');
+      dot.textContent={completed:'✓',paused:'Ⅱ',failed:'!',seeding:'↑',cancelled:'×'}[job.status]||'↓';
+      row.append(dot);
+      const file=document.createElement('div');file.className='filename';row.append(file);
+      const title=document.createElement('strong');title.textContent=job.name;file.append(title);
+      const caption=document.createElement('div');caption.className='meta';
+      const state=document.createElement('span');state.textContent=(states[job.status]||job.status)+' · '+(job.kind||'HTTP').toUpperCase();
+      const amount=document.createElement('span');amount.textContent=bytes(job.received)+(job.total?' / '+bytes(job.total):'');
+      caption.append(state,amount);file.append(caption);
+      if(job.total>0){const progress=document.createElement('progress');progress.max=job.total;progress.value=job.received;
+        progress.setAttribute('aria-label','Avanzamento');file.append(progress)}
+      const pace=document.createElement('div');pace.className='meta';
+      const ds=document.createElement('span');ds.textContent='↓ '+bytes(job.download_speed||0)+'/s · ↑ '+bytes(job.upload_speed||0)+'/s';
+      const pct=document.createElement('span');pct.textContent=job.total?Math.min(100,100*job.received/job.total).toFixed(1)+'%':'';
+      pace.append(ds,pct);file.append(pace);card.append(row);
+      const buttons=document.createElement('div');buttons.className='actions';
+      for(const [action,label] of actions[job.status]||[]){
+        const button=document.createElement('button');button.textContent=label;button.className='secondary';
+        button.onclick=async()=>{if(action==='cancel'&&!confirm('Annullare il download?'))return;
+          try{await api('/api/jobs/'+job.id+'/'+action,{});await refresh()}catch(e){message.textContent=e.message}};
+        buttons.append(button);
+      }
+      card.append(buttons);
+      jobs.append(card);
+    }
+}
+async function refresh(){
+  if(busy)return;
+  busy=true;
+  try{
+    current=await api('/api/jobs');
+    message.textContent=current.torrent_available?'':errors.torrent_engine_unavailable;
+    render();
+  }catch(e){message.textContent=e.message}
+  finally{busy=false}
+}
+document.getElementById('refresh').onclick=refresh;
+filter.onchange=render;
+document.getElementById('new').onclick=event=>{
+  compose.hidden=!compose.hidden;event.currentTarget.setAttribute('aria-expanded',String(!compose.hidden));
+  if(!compose.hidden)url.focus();
+};
+document.getElementById('login').onsubmit=event=>{event.preventDefault();refresh()};
+compose.onsubmit=async event=>{
+  event.preventDefault();
+  try{
+    const file=upload.files[0];let body={url:url.value.trim()};
+    if(file){
+      if(url.value.trim())throw Error('Scegli un file oppure inserisci un link.');
+      if(file.size>2097152)throw Error(errors.invalid_torrent);
+      const data=new Uint8Array(await file.arrayBuffer());let binary='';
+      for(let i=0;i<data.length;i+=65536)binary+=String.fromCharCode(...data.slice(i,i+65536));
+      body={torrent:btoa(binary)};
+    }
+    if(!file&&!body.url)throw Error('Inserisci un link o scegli un file .torrent.');
+    await api('/api/jobs',body);
+    url.value='';upload.value='';compose.hidden=true;document.getElementById('new').setAttribute('aria-expanded','false');
+    await refresh()
+  }catch(e){message.textContent=e.message}
+};
+setInterval(()=>{if(key.value&&!document.hidden)refresh()},3500);
+</script>
+</body>
+</html>
