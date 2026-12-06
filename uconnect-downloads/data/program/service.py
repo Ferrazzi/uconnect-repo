@@ -6,6 +6,7 @@ import hmac
 import http.client
 import ipaddress
 import json
+import math
 import os
 import pathlib
 import re
@@ -26,11 +27,31 @@ MAX_REDIRECTS = 6
 MAX_REQUEST = ((MAX_METAINFO + 2) // 3) * 4 + 128
 PART_SIZE = 256 * 1024
 WEB_PAGE = pathlib.Path(__file__).with_name("index.html")
+APP_ICON = pathlib.Path(__file__).with_name("icon.png")
 SSL_CONTEXT = ssl.create_default_context()
+DEFAULT_SETTINGS = {"download_subfolder": "", "temporary_subfolder": "", "download_limit": 0,
+                    "upload_limit": 0, "active_torrents": 4, "seed_ratio": 1.0, "revision": 0}
+FILE_PAGE_SIZE = 80
 
 
 class DownloadError(Exception):
     pass
+
+
+def subfolder(root, user_path):
+    if not isinstance(user_path, str) or len(user_path) > 250:
+        raise DownloadError("invalid_folder")
+    if not user_path:
+        return root
+    result = root
+    for part in user_path.split("/"):
+        if (not part or part != part.strip() or part.startswith(".") or len(part.encode("utf-8")) > 255
+                or any(c in part for c in '\\:') or any(ord(c) < 32 for c in part)):
+            raise DownloadError("invalid_folder")
+        result = result / part
+        if result.is_symlink() or not result.is_dir():
+            raise DownloadError("invalid_folder")
+    return result
 
 
 def clean_url(value):
@@ -124,8 +145,10 @@ def filename(value):
 
 
 class Queue:
-    def __init__(self, state, root, start=True):
+    def __init__(self, state, root, start=True, temporary_root=None):
         self.root = pathlib.Path(root).resolve()
+        self.temporary_root = pathlib.Path(temporary_root or pathlib.Path(state).parent / "torrent-incomplete").resolve()
+        self.temporary_root.mkdir(exist_ok=True, parents=True)
         self.parts = self.root / ".uconnect-parts"
         self.parts.mkdir(exist_ok=True, mode=0o700)
         if self.parts.is_symlink() or not self.parts.is_dir():
@@ -133,13 +156,17 @@ class Queue:
         self.database = pathlib.Path(state)
         self.database.parent.mkdir(parents=True, exist_ok=True)
         self.signal = threading.Condition()
+        self.settings_lock = threading.RLock()
         self.speeds = {}
         with self.db() as db:
             db.execute("""CREATE TABLE IF NOT EXISTS jobs (
                 id TEXT PRIMARY KEY, url TEXT NOT NULL, name TEXT NOT NULL,
                 status TEXT NOT NULL, received INTEGER NOT NULL DEFAULT 0,
                 total INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '',
-                etag TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL)""")
+                etag TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL, destination TEXT NOT NULL DEFAULT '')""")
+            if "destination" not in {row["name"] for row in db.execute("PRAGMA table_info(jobs)")}:
+                db.execute("ALTER TABLE jobs ADD COLUMN destination TEXT NOT NULL DEFAULT ''")
+            db.execute("CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY, data TEXT NOT NULL)")
             db.execute("UPDATE jobs SET status='queued' WHERE status='running'")
         if start:
             threading.Thread(target=self.worker, daemon=True).start()
@@ -161,16 +188,50 @@ class Queue:
             row["upload_speed"] = 0
         return rows
 
+    def settings(self):
+        with self.db() as db:
+            row = db.execute("SELECT data FROM settings WHERE id=1").fetchone()
+        return {**DEFAULT_SETTINGS, **(json.loads(row["data"]) if row else {})}
+
+    def save_settings(self, data):
+        if set(data) != set(DEFAULT_SETTINGS) or type(data["revision"]) is not int:
+            raise DownloadError("invalid_settings")
+        for key, low, high in (("download_limit", 0, 1000000), ("upload_limit", 0, 1000000), ("active_torrents", 1, 25)):
+            if type(data[key]) is not int or not low <= data[key] <= high:
+                raise DownloadError("invalid_settings")
+        ratio = data["seed_ratio"]
+        if type(ratio) not in (float, int) or not 0 <= ratio <= 20 or not math.isfinite(ratio):
+            raise DownloadError("invalid_settings")
+        for root, key in ((self.root, "download_subfolder"), (self.temporary_root, "temporary_subfolder")):
+            if not os.access(subfolder(root, data[key]), os.W_OK | os.X_OK):
+                raise DownloadError("invalid_folder")
+        with self.settings_lock, self.db() as db:
+            current = self.settings()
+            if data["revision"] != current["revision"]:
+                raise DownloadError("settings_changed")
+            data = {**data, "revision": current["revision"] + 1}
+            db.execute("INSERT OR REPLACE INTO settings(id,data) VALUES(1,?)", (json.dumps(data),))
+        return data
+
+    def files(self, identity):
+        with self.db() as db:
+            row = db.execute("SELECT name,received,total FROM jobs WHERE id=?", (identity,)).fetchone()
+        if row is None:
+            raise DownloadError("job_not_found")
+        return {"metadata_ready": True, "files": [{**dict(row), "wanted": True}]}
+
     def add(self, url):
         parsed = clean_url(url)
         name = filename(urllib.parse.unquote(parsed.path.rsplit("/", 1)[-1]))
         id_ = uuid.uuid4().hex
-        with self.db() as db:
+        with self.settings_lock, self.db() as db:
+            destination = self.settings()["download_subfolder"]
+            subfolder(self.root, destination)
             db.execute("BEGIN IMMEDIATE")
             if db.execute("SELECT COUNT(*) FROM jobs").fetchone()[0] >= MAX_JOBS:
                 raise DownloadError("queue_full")
-            db.execute("INSERT INTO jobs(id,url,name,status,created) VALUES(?,?,?,'queued',?)",
-                       (id_, parsed.geturl(), name, time.time_ns() // 1_000_000))
+            db.execute("INSERT INTO jobs(id,url,name,status,created,destination) VALUES(?,?,?,'queued',?,?)",
+                       (id_, parsed.geturl(), name, time.time_ns() // 1_000_000, destination))
         with self.signal:
             self.signal.notify()
         return id_
@@ -288,17 +349,17 @@ class Queue:
                 row = db.execute("SELECT status FROM jobs WHERE id=?", (id_,)).fetchone()
                 if not row or row["status"] != "running":
                     return
-                name = self.publish(part, output_name)
+                name = self.publish(part, output_name, subfolder(self.root, task["destination"]))
                 db.execute("UPDATE jobs SET status='completed',name=?,total=?,received=? WHERE id=?",
                            (name, size, size, id_))
         finally:
             connection.close()
 
-    def publish(self, part, requested):
+    def publish(self, part, requested, destination):
         stem, suffix = os.path.splitext(requested)
         for index in range(1000):
             name = requested if index == 0 else f"{stem} ({index}){suffix}"
-            path = self.root / name
+            path = destination / name
             try:
                 os.link(part, path)
             except FileExistsError:
@@ -342,26 +403,55 @@ class Handler(BaseHTTPRequestHandler):
         return False
 
     def do_GET(self):
-        if self.path == "/":
+        url = urllib.parse.urlsplit(self.path)
+        if url.path == "/":
             self.output(200, WEB_PAGE.read_bytes(), "text/html; charset=utf-8")
-        elif self.path == "/api/jobs":
-            if self.allowed():
+            return
+        if url.path == "/icon.png":
+            self.output(200, APP_ICON.read_bytes(), "image/png")
+            return
+        if not self.allowed():
+            return
+        try:
+            if url.path == "/api/jobs":
                 self.output(200, self.snapshot())
-        else:
+                return
+            if url.path == "/api/settings":
+                self.output(200, self.server.queue.settings())
+                return
+            detail = re.fullmatch(r"/api/jobs/([a-f0-9]{32}|t-[a-f0-9]{40})/files", url.path)
+            if detail:
+                identity = detail.group(1)
+                offset = int(urllib.parse.parse_qs(url.query).get("offset", ["0"])[0])
+                if offset < 0:
+                    raise DownloadError("invalid_request")
+                data = self.engine().files(identity[2:]) if identity.startswith("t-") else self.server.queue.files(identity)
+                files = data["files"]
+                self.output(200, {"metadata_ready": data["metadata_ready"], "total": len(files), "offset": offset,
+                                  "files": files[offset:offset + FILE_PAGE_SIZE]})
+                return
             self.output(404, {"error": "not_found"})
+        except (ValueError, DownloadError, TorrentError, OSError, sqlite3.Error) as error:
+            self.error_response(error)
 
     def do_POST(self):
         if not self.allowed():
             return
         try:
-            if self.path == "/api/jobs":
+            if self.path in ("/api/jobs", "/api/settings"):
                 size = int(self.headers.get("Content-Length", "0"))
-                if not 0 < size <= MAX_REQUEST:
+                if not 0 < size <= (4096 if self.path == "/api/settings" else MAX_REQUEST):
                     raise DownloadError("invalid_request")
                 value = json.loads(self.rfile.read(size))
                 if not isinstance(value, dict):
                     raise DownloadError("invalid_request")
-                self.output(201, {"id": self.add_job(value)})
+                if self.path == "/api/settings":
+                    with self.server.queue.settings_lock:
+                        settings = self.server.queue.save_settings(value)
+                        applied = self.configure_engine(settings)
+                    self.output(200, {**settings, "torrent_applied": applied})
+                else:
+                    self.output(201, {"id": self.add_job(value)})
                 return
             match = re.fullmatch(r"/api/jobs/([a-f0-9]{32}|t-[a-f0-9]{40})/(pause|resume|cancel|retry|forget)", self.path)
             if not match:
@@ -373,11 +463,18 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self.server.queue.change(identity, action)
             self.output(200, {"ok": True})
-        except EngineUnavailable:
+        except (ValueError, DownloadError, TorrentError, OSError, sqlite3.Error) as error:
+            self.error_response(error)
+
+    def error_response(self, error):
+        if isinstance(error, EngineUnavailable):
             self.output(503, {"error": "torrent_engine_unavailable"})
-        except (ValueError, DownloadError, TorrentError) as error:
-            self.output(400, {"error": str(error) if isinstance(error, (DownloadError, TorrentError)) else "invalid_request"})
-        except (OSError, sqlite3.Error):
+        elif isinstance(error, (DownloadError, TorrentError)):
+            code = str(error)
+            self.output({"job_not_found": 404, "settings_changed": 409}.get(code, 400), {"error": code})
+        elif isinstance(error, ValueError):
+            self.output(400, {"error": "invalid_request"})
+        else:
             self.output(500, {"error": "storage_unavailable"})
 
     def engine(self):
@@ -386,11 +483,21 @@ class Handler(BaseHTTPRequestHandler):
             raise EngineUnavailable("torrent_engine_unavailable")
         return engine
 
+    def configure_engine(self, settings):
+        try:
+            self.engine().configure(settings)
+            return True
+        except TorrentError:
+            return False
+
     def snapshot(self):
         rows = self.server.queue.jobs()
         available = False
         try:
-            rows.extend(self.engine().jobs())
+            with self.server.queue.settings_lock:
+                engine = self.engine()
+                engine.configure(self.server.queue.settings())
+                rows.extend(engine.jobs())
             available = True
         except TorrentError:
             pass
@@ -403,16 +510,15 @@ class Handler(BaseHTTPRequestHandler):
         if set(value) == {"torrent"} and isinstance(value["torrent"], str):
             metainfo = base64.b64decode(value["torrent"], validate=True)
             identity, encoded = prepare_torrent(metainfo)
-            return self.engine().add(identity, encoded, "torrent")
+            return self.add_torrent(identity, encoded, "torrent")
         if set(value) != {"url"}:
             raise DownloadError("invalid_request")
         link = value["url"]
         if isinstance(link, str) and link.startswith("magnet:"):
             identity, magnet = prepare_magnet(link)
-            return self.engine().add(identity, magnet, "magnet")
+            return self.add_torrent(identity, magnet, "magnet")
         url = clean_url(link)
         if url.path.lower().endswith(".torrent"):
-            engine = self.engine()
             connection, response, _ = open_url(link, {"Accept-Encoding": "identity", "User-Agent": "UConnect Download"})
             try:
                 if response.status != 200:
@@ -426,8 +532,21 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 connection.close()
             identity, encoded = prepare_torrent(metainfo)
-            return engine.add(identity, encoded, "torrent")
+            return self.add_torrent(identity, encoded, "torrent")
         return self.server.queue.add(link)
+
+    def add_torrent(self, identity, source, kind):
+        queue = self.server.queue
+        with queue.settings_lock:
+            settings = queue.settings()
+            destination = subfolder(queue.root, settings["download_subfolder"])
+            temporary = subfolder(queue.temporary_root, settings["temporary_subfolder"])
+            for root, parts in ((destination, ("Torrent", identity)), (temporary, (identity,))):
+                for part in parts:
+                    root = root / part
+                    if root.is_symlink() or (root.exists() and not root.is_dir()):
+                        raise DownloadError("invalid_folder")
+            return self.engine().add(identity, source, kind, settings)
 
 
 if __name__ == "__main__":
@@ -436,6 +555,6 @@ if __name__ == "__main__":
         raise SystemExit("A strong Umbrel-generated application key is required.")
     server = ThreadingHTTPServer(("0.0.0.0", 8765), Handler)
     server.authorization = ("Bearer " + secret).encode("utf-8")
-    server.queue = Queue("/state/jobs.sqlite3", "/downloads")
+    server.queue = Queue("/state/jobs.sqlite3", "/downloads", temporary_root="/torrent-incomplete")
     server.torrent = Transmission(secret, os.environ.get("UCONNECT_TORRENT_HOST", "torrent"))
     server.serve_forever()

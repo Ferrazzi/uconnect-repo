@@ -216,7 +216,7 @@ class Transmission:
         self.authorization = "Basic " + encoded
         self.session = ""
         self.lock = threading.RLock()
-        self.configured = False
+        self.configured = None
 
     def call(self, method, params):
         request = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
@@ -231,11 +231,13 @@ class Transmission:
                     response = connection.getresponse()
                     if response.status == 409:
                         self.session = response.getheader("X-Transmission-Session-Id", "")
+                        self.configured = None
                         continue
                     if response.status != 200:
                         raise EngineUnavailable("torrent_engine_unavailable")
-                    payload = response.read(2 * 1024 * 1024 + 1)
-                    if len(payload) > 2 * 1024 * 1024:
+                    limit = 8 * 1024 * 1024
+                    payload = response.read(limit + 1)
+                    if len(payload) > limit:
                         raise EngineUnavailable("torrent_engine_unavailable")
                     content = json.loads(payload)
                     if "error" in content:
@@ -247,23 +249,50 @@ class Transmission:
                     connection.close()
         raise EngineUnavailable("torrent_engine_unavailable")
 
-    def add(self, identity, source, kind):
+    def configure(self, settings):
+        parameters = {
+            "incomplete_dir_enabled": True, "incomplete_dir": self.temporary_path(settings),
+            "lpd_enabled": False, "port_forwarding_enabled": False,
+            "speed_limit_down_enabled": settings["download_limit"] > 0,
+            "speed_limit_down": settings["download_limit"],
+            "speed_limit_up_enabled": settings["upload_limit"] > 0,
+            "speed_limit_up": settings["upload_limit"],
+            "download_queue_enabled": True, "download_queue_size": settings["active_torrents"],
+            "seed_ratio_limited": True, "seed_ratio_limit": settings["seed_ratio"],
+            "idle_seeding_limit_enabled": True, "idle_seeding_limit": 30,
+        }
         with self.lock:
-            if not self.configured:
-                self.call("session_set", {"incomplete_dir_enabled": False, "lpd_enabled": False,
-                                          "port_forwarding_enabled": False, "seed_ratio_limited": True,
-                                          "seed_ratio_limit": 1.0, "idle_seeding_limit_enabled": True,
-                                          "idle_seeding_limit": 30})
-                self.configured = True
+            if self.configured != parameters:
+                self.call("session_set", parameters)
+                self.configured = parameters
+
+    @staticmethod
+    def temporary_path(settings):
+        return ("/torrent-incomplete/" + settings["temporary_subfolder"]).rstrip("/")
+
+    def add(self, identity, source, kind, settings):
+        with self.lock:
             current = self.jobs()
             if any(row["id"] == "t-" + identity for row in current):
                 raise TorrentError("torrent_duplicate")
             if len(current) >= MAX_TORRENTS:
                 raise TorrentError("torrent_queue_full")
+            self.configure(settings)
+            # Transmission saves the current incomplete directory in each torrent's resume data.
+            temporary_snapshot = self.temporary_path(settings) + "/" + identity
+            destination = "/downloads/" + settings["download_subfolder"]
             params = {("filename" if kind == "magnet" else "metainfo"): source,
-                      "download_dir": f"/downloads/{TORRENT_ROOT}/{identity}",
+                      "download_dir": f"{destination.rstrip('/')}/{TORRENT_ROOT}/{identity}",
                       "labels": ["uconnect", kind], "peer_limit": 60}
-            result = self.call("torrent_add", params)
+            self.configured = None
+            self.call("session_set", {"incomplete_dir": temporary_snapshot})
+            try:
+                result = self.call("torrent_add", params)
+            finally:
+                try:
+                    self.configure(settings)
+                except TorrentError:
+                    self.configured = None
             if "torrent_duplicate" in result:
                 raise TorrentError("torrent_duplicate")
             if result.get("torrent_added", {}).get("hash_string", "").lower() != identity:
@@ -272,7 +301,8 @@ class Transmission:
 
     def jobs(self):
         fields = ["hash_string", "name", "status", "size_when_done", "left_until_done", "rate_download",
-                  "rate_upload", "metadata_percent_complete", "added_date", "labels", "error", "download_dir"]
+                  "rate_upload", "metadata_percent_complete", "added_date", "labels", "error", "download_dir",
+                  "eta", "peers_connected"]
         rows = self.call("torrent_get", {"fields": fields}).get("torrents", [])
         return [self.job(row) for row in rows if "uconnect" in row.get("labels", []) and HASH.fullmatch(row.get("hash_string", ""))]
 
@@ -293,15 +323,30 @@ class Transmission:
             status = "metadata"
         else:
             status = {1: "queued", 2: "checking", 3: "queued", 4: "running"}.get(state, "paused")
-        relative = f"{TORRENT_ROOT}/{identity}"
+        directory = row.get("download_dir", "")
+        relative = directory.removeprefix("/downloads/")
+        safe_folder = (directory.startswith("/downloads/") and relative.endswith(f"{TORRENT_ROOT}/{identity}")
+                       and all(part not in ("", ".", "..") for part in relative.split("/")))
         return {
             "id": "t-" + identity, "name": str(row["name"])[:180], "status": status,
             "kind": "magnet" if "magnet" in row.get("labels", []) else "torrent",
             "received": max(0, total - left), "total": total,
             "download_speed": row["rate_download"], "upload_speed": row["rate_upload"],
             "created": row["added_date"] * 1000, "error": "transfer_failed" if status == "failed" else "",
-            "folder": relative if row.get("download_dir") == "/downloads/" + relative else "",
+            "folder": relative if safe_folder else "", "eta": row.get("eta", -1),
+            "peers": row.get("peers_connected", 0), "has_metadata": row["metadata_percent_complete"] >= 1,
         }
+
+    def files(self, identity):
+        rows = self.call("torrent_get", {"ids": [identity], "fields": ["hash_string", "labels", "files",
+                                                                      "file_stats", "metadata_percent_complete"]}).get("torrents", [])
+        row = next((item for item in rows if item.get("hash_string") == identity and "uconnect" in item.get("labels", [])), None)
+        if row is None:
+            raise TorrentError("job_not_found")
+        return {"metadata_ready": row["metadata_percent_complete"] >= 1,
+                "files": [{"name": item["name"], "received": item["bytes_completed"], "total": item["length"],
+                           "wanted": stats["wanted"]}
+                          for item, stats in zip(row["files"], row["file_stats"], strict=True)]}
 
     def action(self, identity, action):
         if not HASH.fullmatch(identity) or action not in ACTION_METHODS:

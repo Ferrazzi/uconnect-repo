@@ -25,13 +25,45 @@
   progress{display:block;width:100%;height:.55rem;margin:.45rem 0;accent-color:#b695ff}
   #message{margin:.5rem 0;min-height:1.2rem;color:#ffcba5}
   #compose[hidden]{display:none}
+  [hidden]{display:none!important}
   #compose label+input{max-width:100%}
+  :root{background:#130d25}
+  body{max-width:1040px;padding:2rem clamp(1rem,4vw,2.4rem)}
+  .brand{display:flex;align-items:center;gap:.8rem}
+  .brand img{width:44px;height:44px;border-radius:12px}
+  .brand span{display:block;color:#c4b4dd;font-size:.86rem;margin-top:.25rem}
+  header{gap:1rem;margin-bottom:1.55rem}
+  button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #d8c8ff;outline-offset:3px}
+  .panel{background:linear-gradient(130deg,#2c1c49,#211638);padding:1rem;margin-bottom:1rem}
+  .job{padding:1rem;transition:border-color .15s}
+  .job:hover{border-color:#795c9d}
+  .job .row{flex-wrap:nowrap}
+  .job .dot[data-state="completed"]{background:#1d443b;color:#8ee1b7}
+  .job .dot[data-state="failed"]{background:#502849;color:#ffb8bd}
+  .job .dot[data-state="paused"]{background:#483653;color:#f1d3a9}
+  .job .actions{padding-left:3.05rem}
+  .job .actions button[data-primary="true"]{background:#533485}
+  .rates span{background:#1d1333;border-radius:20px;padding:.45rem .8rem;font-variant-numeric:tabular-nums}
+  .empty{color:#c4b4dd;text-align:center;padding:2.5rem .75rem;border:1px dashed #604885;border-radius:14px}
+  dialog{width:min(620px,calc(100% - 1.6rem));max-height:85dvh;border:1px solid #70528d;border-radius:19px;
+    background:#211638;color:inherit;padding:1.1rem;box-shadow:0 12px 50px #090412}
+  dialog::backdrop{background:#090514bb}
+  dialog .bar{margin-bottom:.8rem}
+  dialog form{padding:0;margin:0;border:0;background:transparent}
+  .fields{display:grid;grid-template-columns:1fr 1fr;gap:.6rem 1rem;margin:.75rem 0}
+  .fields label{display:block}
+  dialog p{color:#c4b4dd;font-size:.9rem;overflow-wrap:anywhere}
+  .file-list{list-style:none;padding:0;margin:.6rem 0 1rem}
+  .file-list li{border-bottom:1px solid #443163;padding:.65rem .15rem;overflow-wrap:anywhere}
+  @media(max-width:520px){header{align-items:flex-start}.job .actions{padding-left:0}.fields{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 <header>
-  <h1>UConnect Download</h1>
-  <button id="new" type="button" aria-controls="compose" aria-expanded="false">+ Aggiungi</button>
+  <div class="brand"><img src="/icon.png" alt=""><div><h1>UConnect Download</h1><span>Trasferimenti sul server</span></div></div>
+  <div class="row" id="toolbar" hidden><button id="settings-open" class="secondary" type="button">Impostazioni</button>
+    <button id="new" type="button" aria-controls="compose" aria-expanded="false">+ Aggiungi</button>
+    <button id="sign-out" class="secondary" type="button">Esci</button></div>
 </header>
 <form id="login">
   <label for="key">Password dell’app Umbrel</label>
@@ -43,11 +75,10 @@
   <input id="url" type="text" inputmode="url" placeholder="https://… oppure magnet:…" autocomplete="off" maxlength="8192">
   <label for="torrent">Oppure scegli un file .torrent</label>
   <div class="row"><input id="torrent" type="file" accept=".torrent,application/x-bittorrent"></div>
-  <small>La destinazione si cambia nelle impostazioni di questa app su Umbrel.</small>
   <div class="actions"><button type="submit">Avvia</button></div>
 </form>
 <div id="message" role="status"></div>
-<section class="panel" aria-label="Riepilogo attività">
+<section id="queue-summary" class="panel" aria-label="Riepilogo attività" hidden>
   <div class="bar">
     <h2 id="count">Attività</h2>
     <div class="row">
@@ -60,6 +91,30 @@
   <div class="rates"><span id="dl">↓ 0 B/s</span><span id="ul">↑ 0 B/s</span></div>
 </section>
 <main id="jobs"></main>
+<dialog id="settings-dialog" aria-labelledby="settings-title">
+  <div class="bar"><h2 id="settings-title">Impostazioni download</h2><button id="settings-close" class="secondary" type="button">Chiudi</button></div>
+  <form id="settings-form">
+    <label for="download_subfolder">Sottocartella dei download</label>
+    <input id="download_subfolder" maxlength="250" placeholder="Esempio Film/Download">
+    <label for="temporary_subfolder">Sottocartella temporanea dei torrent</label>
+    <input id="temporary_subfolder" maxlength="250" placeholder="Esempio Parziali">
+    <p>Indica sottocartelle esistenti, oppure lascia vuoto per usare la cartella principale. Per scegliere dischi e cartelle principali, usa Accesso cartelle nelle impostazioni dell’app su Umbrel. Le nuove destinazioni valgono per i prossimi download.</p>
+    <div class="fields">
+      <label>Limite download torrent (kB/s)<input id="download_limit" type="number" min="0" max="1000000" required></label>
+      <label>Limite upload torrent (kB/s)<input id="upload_limit" type="number" min="0" max="1000000" required></label>
+      <label>Download torrent simultanei<input id="active_torrents" type="number" min="1" max="25" required></label>
+      <label>Rapporto di seeding<input id="seed_ratio" type="number" min="0" max="20" step="0.1" required></label>
+    </div>
+    <p>Usa 0 per una velocità senza limite. Rapporto 1 significa che il torrent si ferma dopo aver condiviso una quantità pari a quella scaricata. Rapporto 0 termina il seeding appena completato il download.</p>
+    <div id="settings-status" role="status"></div>
+    <div class="actions"><button type="submit">Salva impostazioni</button></div>
+  </form>
+</dialog>
+<dialog id="files-dialog" aria-labelledby="files-title">
+  <div class="bar"><h2 id="files-title">File del download</h2><button id="files-close" class="secondary" type="button">Chiudi</button></div>
+  <p id="files-name"></p><p id="files-status" role="status"></p><ul id="files-list" class="file-list"></ul>
+  <div class="bar"><button id="files-prev" class="secondary" type="button">Precedenti</button><button id="files-next" class="secondary" type="button">Successivi</button></div>
+</dialog>
 <script>
 const key=document.getElementById('key'), url=document.getElementById('url');
 const upload=document.getElementById('torrent'), compose=document.getElementById('compose');
@@ -74,8 +129,23 @@ const actions={queued:[['pause','Pausa'],['cancel','Annulla']],running:[['pause'
   metadata:[['pause','Pausa'],['cancel','Annulla']],checking:[['pause','Pausa'],['cancel','Annulla']]};
 const errors={torrent_engine_unavailable:'Il motore torrent non è raggiungibile. I download HTTP restano disponibili.',
   torrent_duplicate:'Questo torrent è già in coda.',invalid_magnet:'Inserisci un magnet BitTorrent v1 valido.',
-  torrent_version_unsupported:'Questo formato BitTorrent non è supportato.',invalid_torrent:'File .torrent non valido o troppo grande.'};
-let current={jobs:[]}, busy=false;
+  torrent_version_unsupported:'Questo formato BitTorrent non è supportato.',invalid_torrent:'File .torrent non valido o troppo grande.',
+  invalid_folder:'Usa il percorso relativo di una sottocartella esistente e scrivibile.',
+  invalid_settings:'Controlla i valori inseriti.',settings_changed:'Le impostazioni sono cambiate. Chiudi e riapri la schermata.',
+  job_not_found:'Il download è stato rimosso.'};
+let current={jobs:[]}, busy=false, signedIn=false;
+const login=document.getElementById('login'), toolbar=document.getElementById('toolbar');
+const queueSummary=document.getElementById('queue-summary');
+const clearAccess=()=>{
+  signedIn=false;key.value='';login.hidden=false;toolbar.hidden=true;queueSummary.hidden=true;
+  compose.hidden=true;document.getElementById('new').setAttribute('aria-expanded','false');
+  url.value='';upload.value='';jobs.replaceChildren();message.textContent='';key.focus();
+};
+const settingsDialog=document.getElementById('settings-dialog'), filesDialog=document.getElementById('files-dialog');
+const settingsForm=document.getElementById('settings-form'), settingsStatus=document.getElementById('settings-status');
+let settingsRevision, fileJob=null, fileOffset=0, filePageSize=80, fileRequest=0;
+const folders=['download_subfolder','temporary_subfolder'];
+const numbers=['download_limit','upload_limit','active_torrents','seed_ratio'];
 async function api(path,body) {
   if(!key.value.trim()) throw Error('Inserisci la password dell’app.');
   const headers={Authorization:'Bearer '+key.value.trim()};
@@ -95,16 +165,17 @@ function bytes(value){
   return new Intl.NumberFormat('it',{maximumFractionDigits:i===0?0:1}).format(value)+' '+units[i];
 }
 function render(){
+    const focus=document.activeElement?.dataset.focus;
     jobs.replaceChildren();
     const shown=current.jobs.filter(job=>filter.value==='all'||groups[filter.value].includes(job.status));
     document.getElementById('count').textContent=shown.length+' / '+current.jobs.length+' attività';
     document.getElementById('dl').textContent='↓ '+bytes(current.download_speed||0)+'/s';
     document.getElementById('ul').textContent='↑ '+bytes(current.upload_speed||0)+'/s';
-    if(!shown.length){jobs.textContent='Nessuna attività in questa vista';return}
+    if(!shown.length){const empty=document.createElement('p');empty.className='empty';empty.textContent='Nessuna attività in questa vista';jobs.append(empty);return}
     for(const job of shown){
       const card=document.createElement('article');card.className='job';
       const row=document.createElement('div');row.className='row';
-      const dot=document.createElement('span');dot.className='dot';dot.setAttribute('aria-hidden','true');
+      const dot=document.createElement('span');dot.className='dot';dot.dataset.state=job.status;dot.setAttribute('aria-hidden','true');
       dot.textContent={completed:'✓',paused:'Ⅱ',failed:'!',seeding:'↑',cancelled:'×'}[job.status]||'↓';
       row.append(dot);
       const file=document.createElement('div');file.className='filename';row.append(file);
@@ -116,25 +187,90 @@ function render(){
       if(job.total>0){const progress=document.createElement('progress');progress.max=job.total;progress.value=job.received;
         progress.setAttribute('aria-label','Avanzamento');file.append(progress)}
       const pace=document.createElement('div');pace.className='meta';
-      const ds=document.createElement('span');ds.textContent='↓ '+bytes(job.download_speed||0)+'/s · ↑ '+bytes(job.upload_speed||0)+'/s';
+      const ds=document.createElement('span');ds.textContent='↓ '+bytes(job.download_speed||0)+'/s · ↑ '+bytes(job.upload_speed||0)+'/s'
+        +(job.eta>0?' · '+Math.ceil(job.eta/60)+' min':'')+(job.peers>0?' · '+job.peers+' peer':'');
       const pct=document.createElement('span');pct.textContent=job.total?Math.min(100,100*job.received/job.total).toFixed(1)+'%':'';
       pace.append(ds,pct);file.append(pace);card.append(row);
       const buttons=document.createElement('div');buttons.className='actions';
-      for(const [action,label] of actions[job.status]||[]){
+      for(const [action,label] of [...(actions[job.status]||[]),['files','File']]){
         const button=document.createElement('button');button.textContent=label;button.className='secondary';
+        button.dataset.focus=job.id+'-'+action;
+        if(['pause','resume','retry'].includes(action))button.dataset.primary='true';
         button.onclick=async()=>{if(action==='cancel'&&!confirm('Annullare il download?'))return;
+          if(action==='files'){openFiles(job);return}
           try{await api('/api/jobs/'+job.id+'/'+action,{});await refresh()}catch(e){message.textContent=e.message}};
         buttons.append(button);
       }
       card.append(buttons);
       jobs.append(card);
     }
+    if(focus)Array.from(jobs.querySelectorAll('button')).find(button=>button.dataset.focus===focus)?.focus({preventScroll:true});
 }
+document.getElementById('settings-open').onclick=async()=>{
+  try{
+    const data=await api('/api/settings');settingsRevision=data.revision;
+    for(const field of [...folders,...numbers])document.getElementById(field).value=data[field];
+    settingsStatus.textContent='';settingsDialog.showModal();
+  }catch(e){message.textContent=e.message}
+};
+document.getElementById('settings-close').onclick=()=>settingsDialog.close();
+settingsForm.onsubmit=async event=>{
+  event.preventDefault();
+  const body={revision:settingsRevision};
+  for(const field of folders)body[field]=document.getElementById(field).value.trim();
+  for(const field of numbers)body[field]=document.getElementById(field).valueAsNumber;
+  const submit=settingsForm.querySelector('button[type="submit"]');submit.disabled=true;
+  try{
+    const result=await api('/api/settings',body);settingsRevision=result.revision;
+    settingsStatus.textContent=result.torrent_applied?'Impostazioni salvate.':'Salvate. Verranno applicate a Transmission quando sarà disponibile.';
+  }catch(e){settingsStatus.textContent=e.message}
+  finally{submit.disabled=false}
+};
+function openFiles(job){
+  fileJob=job.id;fileOffset=0;
+  document.getElementById('files-name').textContent=job.name;
+  document.getElementById('files-status').textContent='Caricamento…';
+  document.getElementById('files-list').replaceChildren();
+  filesDialog.showModal();loadFiles();
+}
+async function loadFiles(){
+  const request=++fileRequest;
+  const status=document.getElementById('files-status'), list=document.getElementById('files-list');
+  const prev=document.getElementById('files-prev'), next=document.getElementById('files-next');
+  prev.disabled=next.disabled=true;
+  try{
+    const page=await api('/api/jobs/'+fileJob+'/files?offset='+fileOffset);
+    if(request!==fileRequest||!filesDialog.open)return;
+    status.textContent=page.metadata_ready
+      ?(page.files.length?(page.offset+1)+'–'+(page.offset+page.files.length)+' / '+page.total+' file':'Nessun file')
+      :'Attendo i metadati del magnet…';
+    const rows=page.files.map(file=>{
+      const row=document.createElement('li'), title=document.createElement('strong'), caption=document.createElement('p');
+      title.textContent=file.name;
+      const percent=file.total?Math.min(100,100*file.received/file.total):0;
+      caption.textContent=bytes(file.received)+(file.total?' / '+bytes(file.total)+' · '+percent.toFixed(1)+'%':'')
+        +(file.wanted?'':' · Escluso');
+      row.append(title,caption);
+      if(file.total){const bar=document.createElement('progress');bar.max=file.total;bar.value=file.received;bar.setAttribute('aria-label',file.name);row.append(bar)}
+      return row;
+    });
+    list.replaceChildren(...rows);
+    prev.disabled=page.offset===0;next.disabled=page.offset+page.files.length>=page.total;
+    if(!next.disabled)filePageSize=page.files.length;
+  }catch(e){if(request===fileRequest&&filesDialog.open)status.textContent=e.message}
+}
+document.getElementById('files-prev').onclick=()=>{fileOffset=Math.max(0,fileOffset-filePageSize);loadFiles()};
+document.getElementById('files-next').onclick=()=>{fileOffset+=filePageSize;loadFiles()};
+document.getElementById('files-close').onclick=()=>filesDialog.close();
+filesDialog.onclose=()=>{fileRequest++;fileJob=null};
 async function refresh(){
   if(busy)return;
   busy=true;
+  const activeKey=key.value;
   try{
-    current=await api('/api/jobs');
+    const updated=await api('/api/jobs');
+    if(activeKey!==key.value)return;
+    current=updated;signedIn=true;login.hidden=true;toolbar.hidden=false;queueSummary.hidden=false;
     message.textContent=current.torrent_available?'':errors.torrent_engine_unavailable;
     render();
   }catch(e){message.textContent=e.message}
@@ -146,7 +282,8 @@ document.getElementById('new').onclick=event=>{
   compose.hidden=!compose.hidden;event.currentTarget.setAttribute('aria-expanded',String(!compose.hidden));
   if(!compose.hidden)url.focus();
 };
-document.getElementById('login').onsubmit=event=>{event.preventDefault();refresh()};
+login.onsubmit=event=>{event.preventDefault();refresh()};
+document.getElementById('sign-out').onclick=clearAccess;
 compose.onsubmit=async event=>{
   event.preventDefault();
   try{
@@ -164,7 +301,7 @@ compose.onsubmit=async event=>{
     await refresh()
   }catch(e){message.textContent=e.message}
 };
-setInterval(()=>{if(key.value&&!document.hidden)refresh()},3500);
+setInterval(()=>{if(signedIn&&!document.hidden){refresh();if(filesDialog.open)loadFiles()}},3500);
 </script>
 </body>
 </html>

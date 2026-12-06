@@ -4,6 +4,7 @@ import json
 import unittest
 from unittest.mock import patch
 
+from service import DEFAULT_SETTINGS
 from torrent_engine import TorrentError, Transmission, decode_bencode, encode_bencode, prepare_magnet, prepare_torrent
 
 
@@ -38,13 +39,32 @@ class TorrentTests(unittest.TestCase):
         engine = Transmission("fixture")
         stored = {"hash_string": identity, "labels": ["uconnect", "torrent"]}
         with patch.object(engine, "call", side_effect=[
-            {}, {"torrents": []}, {"torrent_added": stored}, {"torrents": [stored]}, {},
+            {"torrents": []}, {}, {}, {"torrent_added": stored}, {}, {"torrents": [stored]}, {},
         ]) as call:
-            self.assertEqual(engine.add(identity, source, "torrent"), "t-" + identity)
-            self.assertEqual(call.call_args.args[1]["download_dir"], f"/downloads/Torrent/{identity}")
-            self.assertEqual(call.call_args.args[1]["metainfo"], source)
+            settings = {**DEFAULT_SETTINGS, "download_subfolder": "Finished", "temporary_subfolder": "Partial",
+                        "upload_limit": 120}
+            self.assertEqual(engine.add(identity, source, "torrent", settings), "t-" + identity)
+            session = call.call_args_list[1].args[1]
+            self.assertEqual(session["speed_limit_up"], 120)
+            self.assertTrue(session["speed_limit_up_enabled"])
+            self.assertEqual(call.call_args_list[2].args[1]["incomplete_dir"], f"/torrent-incomplete/Partial/{identity}")
+            self.assertEqual(call.call_args_list[3].args[1]["download_dir"], f"/downloads/Finished/Torrent/{identity}")
+            self.assertEqual(call.call_args_list[3].args[1]["metainfo"], source)
+            self.assertEqual(call.call_args_list[4].args[1]["incomplete_dir"], "/torrent-incomplete/Partial")
             engine.action(identity, "forget")
             call.assert_called_with("torrent_remove", {"ids": [identity], "delete_local_data": False})
+
+    def test_file_details_report_bytes_and_selection(self):
+        identity = "ab" * 20
+        engine = Transmission("fixture")
+        with patch.object(engine, "call", return_value={"torrents": [{
+            "hash_string": identity, "labels": ["uconnect"], "metadata_percent_complete": 1,
+            "files": [{"name": "folder/sample.txt", "bytes_completed": 3, "length": 6}],
+            "file_stats": [{"wanted": True}],
+        }]}):
+            self.assertEqual(engine.files(identity), {"metadata_ready": True, "files": [
+                {"name": "folder/sample.txt", "received": 3, "total": 6, "wanted": True},
+            ]})
 
     def test_rpc_renews_transmission_session(self):
         with patch("torrent_engine.http.client.HTTPConnection") as connector:

@@ -1,13 +1,13 @@
 manifestVersion: 1
 id: uconnect-downloads
 name: UConnect Download
-icon: https://raw.githubusercontent.com/Ferrazzi/uconnect-repo/main/uconnect-downloads/icon.png
-version: "0.2.0"
+icon: https://raw.githubusercontent.com/Ferrazzi/uconnect-repo/main/uconnect-downloads/data/program/icon.png
+version: "0.3.0"
 tagline: Manage links, torrents and magnets on your server
 description: >-
   Manage HTTP and HTTPS links, BitTorrent files and magnet links from a shared
-  queue on the web or in UConnect for Android. Choose a destination folder in
-  the app settings. Active jobs and partial files stay on the server.
+  queue on the web or in UConnect for Android. Choose separate temporary and
+  final folders and set torrent limits. Track progress for each file.
 category: networking
 port: 8765
 path: ""
@@ -16,7 +16,7 @@ website: https://github.com/Ferrazzi/uconnect-repo
 repo: https://github.com/Ferrazzi/uconnect-repo
 support: https://github.com/Ferrazzi/uconnect-repo/issues
 gallery: []
-releaseNotes: Shared download queue for HTTP links, BitTorrent v1 files and magnet links.
+releaseNotes: Separate temporary storage, shared transfer settings and a live file list for each download.
 defaultUsername: uconnect
 deterministicPassword: true
 storage:
@@ -30,3 +30,11 @@ folderAccess:
         targetPath: /downloads
       - service: torrent
         targetPath: /downloads
+  - id: torrent-temp
+    name: Temporary torrent folder
+    note: Stores incomplete torrents until Transmission moves the finished files to the download destination.
+    mounts:
+      - service: web
+        targetPath: /torrent-incomplete
+      - service: torrent
+        targetPath: /torrent-incomplete

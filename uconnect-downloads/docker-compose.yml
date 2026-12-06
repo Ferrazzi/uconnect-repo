@@ -19,6 +19,7 @@ services:
       - ${APP_DATA_DIR}/data/program:/program:ro
       - ${APP_DATA_DIR}/data/state:/state
       - ${APP_DATA_DIR}/data/downloads:/downloads
+      - ${APP_DATA_DIR}/data/torrent-incomplete:/torrent-incomplete
     command: ["python", "/program/service.py"]
   torrent:
     image: linuxserver/transmission:4.1.4@sha256:5b3c27a96c8a37c878a525ebf377a32032c3a3acfe845ecaa7c3eb10b09c2caa
@@ -32,3 +33,4 @@ services:
     volumes:
       - ${APP_DATA_DIR}/data/transmission:/config
       - ${APP_DATA_DIR}/data/downloads:/downloads
+      - ${APP_DATA_DIR}/data/torrent-incomplete:/torrent-incomplete

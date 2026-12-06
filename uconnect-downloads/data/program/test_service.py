@@ -12,6 +12,26 @@ import service
 
 
 class QueueTests(unittest.TestCase):
+    def test_folder_changes_apply_to_new_jobs_and_survive_restart(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = pathlib.Path(work)
+            queue = service.Queue(root / "state.db", root, start=False)
+            first = queue.add("https://example.com/first.txt")
+            (root / "Finished").mkdir()
+            (queue.temporary_root / "Partial").mkdir()
+            settings = {**queue.settings(), "download_subfolder": "Finished", "temporary_subfolder": "Partial"}
+            self.assertEqual(queue.save_settings(settings)["revision"], 1)
+            second = queue.add("https://example.com/second.txt")
+            with queue.db() as db:
+                snapshots = dict(db.execute("SELECT id,destination FROM jobs"))
+            self.assertEqual(snapshots, {first: "", second: "Finished"})
+            reopened = service.Queue(root / "state.db", root, start=False)
+            self.assertEqual(reopened.settings()["temporary_subfolder"], "Partial")
+            with self.assertRaisesRegex(service.DownloadError, "settings_changed"):
+                reopened.save_settings(settings)
+            with self.assertRaisesRegex(service.DownloadError, "invalid_folder"):
+                reopened.save_settings({**reopened.settings(), "download_subfolder": "Finished/../"})
+
     def test_public_links_and_address_filter(self):
         self.assertEqual(service.clean_url("https://example.com/a.zip").hostname, "example.com")
         for value in ("file:///etc/hosts", "http://host:123/a", "https://user@example.com/a", "https://x/a b"):
@@ -67,6 +87,14 @@ class QueueTests(unittest.TestCase):
                 response = connection.getresponse()
                 self.assertEqual(response.status, 201)
                 id_ = json.load(response)["id"]
+                connection.request("GET", "/api/jobs/" + id_ + "/files", headers=headers)
+                response = connection.getresponse()
+                self.assertEqual(response.status, 200)
+                self.assertEqual(json.load(response)["files"][0]["name"], "fixture.zip")
+                connection.request("POST", "/api/settings", json.dumps(service.DEFAULT_SETTINGS), headers)
+                response = connection.getresponse()
+                self.assertEqual(response.status, 200)
+                self.assertEqual(json.load(response)["revision"], 1)
                 connection.request("POST", "/api/jobs/" + id_ + "/cancel", "{}", headers)
                 response = connection.getresponse()
                 self.assertEqual(response.status, 200)
