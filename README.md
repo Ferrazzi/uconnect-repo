@@ -21,6 +21,8 @@ In **Impostazioni → Accesso** puoi attivare il login aggiuntivo e scegliere l�
 
 Se aggiorni dalla 0.2.0, lascia terminare i trasferimenti prima di cambiare le cartelle principali in Umbrel. Le nuove sottocartelle possono essere impostate dopo l’aggiornamento.
 
+La 0.3.2 corregge l’avvio del pannello dopo l’aggiornamento. Installa la versione nuova sopra l’app esistente. Umbrel aggiorna i file del programma in `hooks`, mentre la coda, le impostazioni e i download restano nei volumi dell’app.
+
 Il servizio accetta link HTTP(S) pubblici sulle porte standard, link che terminano in `.torrent`, file `.torrent` BitTorrent v1 fino a 2 MiB e magnet BTIH. Transmission gestisce i trasferimenti BitTorrent nel suo container e mantiene la coda dopo i riavvii. La ripresa di un file HTTP parziale dipende dal supporto del sito a richieste Range con un ETag forte. Cambiare destinazione può richiedere di riscaricare i parziali.
 
 Il sorgente Android è nel [repository UConnect](https://github.com/Ferrazzi/uconnect).

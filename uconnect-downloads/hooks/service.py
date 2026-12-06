@@ -589,4 +589,5 @@ if __name__ == "__main__":
     server.queue = Queue("/state/jobs.sqlite3", "/downloads", temporary_root="/torrent-incomplete")
     server.access = AppAccess(server.queue.db)
     server.torrent = Transmission(secret, os.environ.get("UCONNECT_TORRENT_HOST", "torrent"))
+    print("UConnect Download listening on port 8765", flush=True)
     server.serve_forever()
