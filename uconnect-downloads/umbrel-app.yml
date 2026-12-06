@@ -2,7 +2,7 @@ manifestVersion: 1
 id: uconnect-downloads
 name: UConnect Download
 icon: https://raw.githubusercontent.com/Ferrazzi/uconnect-repo/main/uconnect-downloads/data/program/icon.png
-version: "0.3.0"
+version: "0.3.1"
 tagline: Manage links, torrents and magnets on your server
 description: >-
   Manage HTTP and HTTPS links, BitTorrent files and magnet links from a shared
@@ -16,9 +16,7 @@ website: https://github.com/Ferrazzi/uconnect-repo
 repo: https://github.com/Ferrazzi/uconnect-repo
 support: https://github.com/Ferrazzi/uconnect-repo/issues
 gallery: []
-releaseNotes: Separate temporary storage, shared transfer settings and a live file list for each download.
-defaultUsername: uconnect
-deterministicPassword: true
+releaseNotes: Open the dashboard through Umbrel and manage the optional UConnect login in Settings.
 storage:
   dataRoot: data
 folderAccess:

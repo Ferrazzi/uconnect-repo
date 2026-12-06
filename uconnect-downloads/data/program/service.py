@@ -2,7 +2,6 @@
 import contextlib
 import base64
 from email.message import Message
-import hmac
 import http.client
 import ipaddress
 import json
@@ -19,6 +18,7 @@ import time
 import urllib.parse
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from access import AccessError, AppAccess
 from torrent_engine import EngineUnavailable, MAX_METAINFO, TorrentError, Transmission, prepare_magnet, prepare_torrent
 
 MAX_BYTES = 32 * 1024**3
@@ -391,16 +391,33 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type)
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Frame-Options", "DENY")
         self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
         self.wfile.write(payload)
 
-    def allowed(self):
-        value = self.headers.get("Authorization", "").encode("utf-8")
-        if hmac.compare_digest(value, self.server.authorization):
-            return True
-        self.output(401, {"error": "unauthorized"})
-        return False
+    def token(self):
+        value = self.headers.get("Authorization", "")
+        return value[7:] if value.startswith("Bearer ") else ""
+
+    def require_client(self):
+        if self.headers.get("X-UConnect-Client") != "1":
+            raise AccessError("client_header_required")
+
+    def require_access(self):
+        self.require_client()
+        if not self.server.access.status(self.token())["authenticated"]:
+            raise AccessError("auth_required")
+
+    def json_body(self, maximum):
+        size = int(self.headers.get("Content-Length", "0"))
+        if not 0 < size <= maximum or self.headers.get_content_type() != "application/json":
+            raise DownloadError("invalid_request")
+        value = json.loads(self.rfile.read(size))
+        if not isinstance(value, dict):
+            raise DownloadError("invalid_request")
+        return value
 
     def do_GET(self):
         url = urllib.parse.urlsplit(self.path)
@@ -410,9 +427,15 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/icon.png":
             self.output(200, APP_ICON.read_bytes(), "image/png")
             return
-        if not self.allowed():
-            return
         try:
+            if url.path == "/api/access":
+                self.require_client()
+                self.output(200, self.server.access.status(self.token()))
+                return
+            self.require_access()
+            if url.path == "/api/access/settings":
+                self.output(200, self.server.access.settings())
+                return
             if url.path == "/api/jobs":
                 self.output(200, self.snapshot())
                 return
@@ -431,20 +454,25 @@ class Handler(BaseHTTPRequestHandler):
                                   "files": files[offset:offset + FILE_PAGE_SIZE]})
                 return
             self.output(404, {"error": "not_found"})
-        except (ValueError, DownloadError, TorrentError, OSError, sqlite3.Error) as error:
+        except (ValueError, DownloadError, TorrentError, AccessError, OSError, sqlite3.Error) as error:
             self.error_response(error)
 
     def do_POST(self):
-        if not self.allowed():
-            return
         try:
+            self.require_client()
+            if self.path == "/api/access/login":
+                self.output(200, self.server.access.login(self.json_body(4096)))
+                return
+            if self.path == "/api/access/logout":
+                self.server.access.logout(self.token())
+                self.output(200, {"ok": True})
+                return
+            self.require_access()
+            if self.path == "/api/access/settings":
+                self.output(200, self.server.access.save(self.json_body(4096), self.token()))
+                return
             if self.path in ("/api/jobs", "/api/settings"):
-                size = int(self.headers.get("Content-Length", "0"))
-                if not 0 < size <= (4096 if self.path == "/api/settings" else MAX_REQUEST):
-                    raise DownloadError("invalid_request")
-                value = json.loads(self.rfile.read(size))
-                if not isinstance(value, dict):
-                    raise DownloadError("invalid_request")
+                value = self.json_body(4096 if self.path == "/api/settings" else MAX_REQUEST)
                 if self.path == "/api/settings":
                     with self.server.queue.settings_lock:
                         settings = self.server.queue.save_settings(value)
@@ -463,12 +491,16 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self.server.queue.change(identity, action)
             self.output(200, {"ok": True})
-        except (ValueError, DownloadError, TorrentError, OSError, sqlite3.Error) as error:
+        except (ValueError, DownloadError, TorrentError, AccessError, OSError, sqlite3.Error) as error:
             self.error_response(error)
 
     def error_response(self, error):
         if isinstance(error, EngineUnavailable):
             self.output(503, {"error": "torrent_engine_unavailable"})
+        elif isinstance(error, AccessError):
+            code = str(error)
+            self.output({"auth_required": 401, "invalid_credentials": 401, "client_header_required": 403,
+                         "too_many_attempts": 429, "settings_changed": 409}.get(code, 400), {"error": code})
         elif isinstance(error, (DownloadError, TorrentError)):
             code = str(error)
             self.output({"job_not_found": 404, "settings_changed": 409}.get(code, 400), {"error": code})
@@ -550,11 +582,11 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    secret = os.environ.get("UCONNECT_DOWNLOAD_KEY", "").strip()
+    secret = os.environ.get("UCONNECT_TRANSMISSION_PASSWORD", os.environ.get("UCONNECT_DOWNLOAD_KEY", "")).strip()
     if len(secret) < 16:
         raise SystemExit("A strong Umbrel-generated application key is required.")
     server = ThreadingHTTPServer(("0.0.0.0", 8765), Handler)
-    server.authorization = ("Bearer " + secret).encode("utf-8")
     server.queue = Queue("/state/jobs.sqlite3", "/downloads", temporary_root="/torrent-incomplete")
+    server.access = AppAccess(server.queue.db)
     server.torrent = Transmission(secret, os.environ.get("UCONNECT_TORRENT_HOST", "torrent"))
     server.serve_forever()

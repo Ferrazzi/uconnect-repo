@@ -3,6 +3,7 @@ services:
     environment:
       APP_HOST: uconnect-downloads_web_1
       APP_PORT: 8765
+      PROXY_AUTH_ADD: "true"
   web:
     image: python:3.13-alpine
     restart: unless-stopped
@@ -11,7 +12,7 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     environment:
-      UCONNECT_DOWNLOAD_KEY: ${APP_PASSWORD}
+      UCONNECT_TRANSMISSION_PASSWORD: ${APP_PASSWORD}
       UCONNECT_TORRENT_HOST: uconnect-downloads_torrent_1
       PYTHONUNBUFFERED: "1"
       PYTHONDONTWRITEBYTECODE: "1"

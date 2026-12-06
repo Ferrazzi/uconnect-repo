@@ -68,21 +68,21 @@ class QueueTests(unittest.TestCase):
             self.assertEqual(queue.jobs(), [])
             self.assertTrue((root / "song (1).mp3").is_file())
 
-    def test_api_requires_key_and_validates_operations(self):
+    def test_api_requires_client_header_and_validates_operations(self):
         with tempfile.TemporaryDirectory() as work:
             root = pathlib.Path(work)
             server = service.ThreadingHTTPServer(("127.0.0.1", 0), service.Handler)
-            server.authorization = b"Bearer fixture-key-do-not-use"
             server.queue = service.Queue(root / "state.db", root, start=False)
+            server.access = service.AppAccess(server.queue.db)
             thread = threading.Thread(target=server.serve_forever)
             thread.start()
             connection = http.client.HTTPConnection(*server.server_address, timeout=3)
             try:
                 connection.request("GET", "/api/jobs")
                 response = connection.getresponse()
-                self.assertEqual(response.status, 401)
+                self.assertEqual(response.status, 403)
                 response.read()
-                headers = {"Authorization": server.authorization.decode("ascii"), "Content-Type": "application/json"}
+                headers = {"X-UConnect-Client": "1", "Content-Type": "application/json"}
                 connection.request("POST", "/api/jobs", json.dumps({"url": "https://example.com/fixture.zip"}), headers)
                 response = connection.getresponse()
                 self.assertEqual(response.status, 201)
@@ -105,6 +105,35 @@ class QueueTests(unittest.TestCase):
                 server.shutdown()
                 server.server_close()
                 thread.join()
+
+    def test_access_can_change_credentials_and_revoke_old_sessions(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = pathlib.Path(work)
+            queue = service.Queue(root / "state.db", root, start=False)
+            access = service.AppAccess(queue.db)
+            self.assertTrue(access.status("")["authenticated"])
+            data = {"required": True, "username": "Guest", "revision": 0}
+            with self.assertRaisesRegex(service.AccessError, "password_required"):
+                access.save(data, "")
+            first = access.save({**data, "password": "fixture-password"}, "")["token"]
+            second = access.login({"username": "Guest", "password": "fixture-password"})["token"]
+            self.assertFalse(access.status("")["authenticated"])
+            self.assertTrue(access.status(second)["authenticated"])
+            with self.assertRaisesRegex(service.AccessError, "auth_required"):
+                access.save({**data, "revision": 1}, "")
+            third = access.save({"required": True, "username": "Owner", "password": "different-fixture", "revision": 1},
+                                first)["token"]
+            self.assertFalse(access.status(first)["authenticated"])
+            self.assertFalse(access.status(second)["authenticated"])
+            self.assertTrue(access.status(third)["authenticated"])
+            with self.assertRaisesRegex(service.AccessError, "invalid_credentials"):
+                access.login({"username": "Guest", "password": "fixture-password"})
+            reopened = service.AppAccess(queue.db)
+            self.assertTrue(reopened.settings()["required"])
+            self.assertFalse(reopened.status(third)["authenticated"])
+            refreshed = reopened.login({"username": "Owner", "password": "different-fixture"})["token"]
+            reopened.save({"required": False, "username": "Owner", "revision": 2}, refreshed)
+            self.assertTrue(reopened.status("")["authenticated"])
 
 
 if __name__ == "__main__":

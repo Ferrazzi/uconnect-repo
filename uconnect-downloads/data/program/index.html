@@ -55,20 +55,28 @@
   dialog p{color:#c4b4dd;font-size:.9rem;overflow-wrap:anywhere}
   .file-list{list-style:none;padding:0;margin:.6rem 0 1rem}
   .file-list li{border-bottom:1px solid #443163;padding:.65rem .15rem;overflow-wrap:anywhere}
+  .settings-nav{display:flex;gap:.45rem;margin:0 0 1rem}
+  .settings-nav button[aria-pressed="true"]{background:#754ee4}
+  .toggle{display:flex;align-items:center;gap:.7rem;background:#2c1c49;padding:.75rem;border-radius:10px;margin-bottom:.6rem}
+  .toggle input{accent-color:#aa80f8;width:1.2rem;height:1.2rem;flex:none}
+  #access-form p{margin-bottom:1rem}
+  #access-status{margin-top:.65rem}
   @media(max-width:520px){header{align-items:flex-start}.job .actions{padding-left:0}.fields{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 <header>
   <div class="brand"><img src="/icon.png" alt=""><div><h1>UConnect Download</h1><span>Trasferimenti sul server</span></div></div>
-  <div class="row" id="toolbar" hidden><button id="settings-open" class="secondary" type="button">Impostazioni</button>
-    <button id="new" type="button" aria-controls="compose" aria-expanded="false">+ Aggiungi</button>
-    <button id="sign-out" class="secondary" type="button">Esci</button></div>
+  <div class="row"><button id="settings-open" class="secondary" type="button">Impostazioni</button>
+    <button id="new" type="button" aria-controls="compose" aria-expanded="false" hidden>+ Aggiungi</button>
+    <button id="sign-out" class="secondary" type="button" hidden>Esci da UConnect</button></div>
 </header>
-<form id="login">
-  <label for="key">Password dell’app Umbrel</label>
-  <input id="key" type="password" autocomplete="off" placeholder="Password mostrata da Umbrel">
-  <button type="submit">Apri coda</button>
+<form id="login" hidden>
+  <label for="login-user">Utente UConnect</label>
+  <input id="login-user" autocomplete="username" maxlength="64" required>
+  <label for="login-password">Password UConnect</label>
+  <input id="login-password" type="password" autocomplete="current-password" maxlength="128" required>
+  <button type="submit">Accedi</button>
 </form>
 <form id="compose" hidden>
   <label for="url">Link HTTP(S), link .torrent o magnet</label>
@@ -92,8 +100,13 @@
 </section>
 <main id="jobs"></main>
 <dialog id="settings-dialog" aria-labelledby="settings-title">
-  <div class="bar"><h2 id="settings-title">Impostazioni download</h2><button id="settings-close" class="secondary" type="button">Chiudi</button></div>
-  <form id="settings-form">
+  <div class="bar"><h2 id="settings-title">Impostazioni</h2><button id="settings-close" class="secondary" type="button">Chiudi</button></div>
+  <nav class="settings-nav" aria-label="Sezioni impostazioni">
+    <button type="button" class="secondary" id="tab-downloads" aria-controls="settings-form" aria-pressed="false">Trasferimenti</button>
+    <button type="button" class="secondary" id="tab-access" aria-controls="access-form" aria-pressed="false">Accesso</button>
+  </nav>
+  <p id="settings-notice" role="status" hidden></p>
+  <form id="settings-form" hidden>
     <label for="download_subfolder">Sottocartella dei download</label>
     <input id="download_subfolder" maxlength="250" placeholder="Esempio Film/Download">
     <label for="temporary_subfolder">Sottocartella temporanea dei torrent</label>
@@ -109,6 +122,18 @@
     <div id="settings-status" role="status"></div>
     <div class="actions"><button type="submit">Salva impostazioni</button></div>
   </form>
+  <form id="access-form" hidden>
+    <label class="toggle"><input id="access-required" type="checkbox"> Richiedi utente e password UConnect</label>
+    <p>Con l’opzione disattivata si entra usando la sessione Umbrel. Lascia attivo l’accesso Umbrel nelle impostazioni dell’app sul NAS.</p>
+    <label for="access-user">Nome utente</label>
+    <input id="access-user" autocomplete="username" maxlength="64" required>
+    <label for="access-password">Nuova password</label>
+    <input id="access-password" type="password" autocomplete="new-password" minlength="8" maxlength="128"
+           aria-describedby="password-hint">
+    <p id="password-hint"></p>
+    <div id="access-status" role="status"></div>
+    <div class="actions"><button type="submit">Salva accesso</button></div>
+  </form>
 </dialog>
 <dialog id="files-dialog" aria-labelledby="files-title">
   <div class="bar"><h2 id="files-title">File del download</h2><button id="files-close" class="secondary" type="button">Chiudi</button></div>
@@ -116,7 +141,7 @@
   <div class="bar"><button id="files-prev" class="secondary" type="button">Precedenti</button><button id="files-next" class="secondary" type="button">Successivi</button></div>
 </dialog>
 <script>
-const key=document.getElementById('key'), url=document.getElementById('url');
+const url=document.getElementById('url');
 const upload=document.getElementById('torrent'), compose=document.getElementById('compose');
 const message=document.getElementById('message'), jobs=document.getElementById('jobs'), filter=document.getElementById('filter');
 const states={queued:'In coda',running:'Download',paused:'In pausa',completed:'Completato',failed:'Errore',cancelled:'Annullato',
@@ -132,32 +157,61 @@ const errors={torrent_engine_unavailable:'Il motore torrent non è raggiungibile
   torrent_version_unsupported:'Questo formato BitTorrent non è supportato.',invalid_torrent:'File .torrent non valido o troppo grande.',
   invalid_folder:'Usa il percorso relativo di una sottocartella esistente e scrivibile.',
   invalid_settings:'Controlla i valori inseriti.',settings_changed:'Le impostazioni sono cambiate. Chiudi e riapri la schermata.',
-  job_not_found:'Il download è stato rimosso.'};
-let current={jobs:[]}, busy=false, signedIn=false;
-const login=document.getElementById('login'), toolbar=document.getElementById('toolbar');
-const queueSummary=document.getElementById('queue-summary');
-const clearAccess=()=>{
-  signedIn=false;key.value='';login.hidden=false;toolbar.hidden=true;queueSummary.hidden=true;
-  compose.hidden=true;document.getElementById('new').setAttribute('aria-expanded','false');
-  url.value='';upload.value='';jobs.replaceChildren();message.textContent='';key.focus();
-};
+  job_not_found:'Il download è stato rimosso.',
+  auth_required:'Accedi con il tuo utente UConnect per continuare.',
+  invalid_credentials:'Utente o password UConnect non validi.',
+  invalid_access_settings:'Controlla il nome utente e riprova.',
+  password_required:'Imposta una password per attivare il login.',
+  invalid_password:'Usa una password da 8 a 128 caratteri.',
+  too_many_attempts:'Troppi tentativi. Attendi un minuto e riprova.'};
+let current={jobs:[]}, busy=false, signedIn=false, accessRequired=false;
+let token=sessionStorage.getItem('uconnect-session')||'';
+const login=document.getElementById('login'), newButton=document.getElementById('new');
+const loginUser=document.getElementById('login-user'), loginPassword=document.getElementById('login-password');
+const queueSummary=document.getElementById('queue-summary'), signOut=document.getElementById('sign-out');
 const settingsDialog=document.getElementById('settings-dialog'), filesDialog=document.getElementById('files-dialog');
 const settingsForm=document.getElementById('settings-form'), settingsStatus=document.getElementById('settings-status');
-let settingsRevision, fileJob=null, fileOffset=0, filePageSize=80, fileRequest=0;
+const accessForm=document.getElementById('access-form'), accessStatus=document.getElementById('access-status');
+const accessUser=document.getElementById('access-user'), accessPassword=document.getElementById('access-password');
+const accessToggle=document.getElementById('access-required'), settingsNotice=document.getElementById('settings-notice');
+const transferTab=document.getElementById('tab-downloads'), accessTab=document.getElementById('tab-access');
+let settingsRevision, accessRevision, hasPassword=false, settingsRequest=0, fileJob=null, fileOffset=0, filePageSize=80, fileRequest=0;
 const folders=['download_subfolder','temporary_subfolder'];
 const numbers=['download_limit','upload_limit','active_torrents','seed_ratio'];
 async function api(path,body) {
-  if(!key.value.trim()) throw Error('Inserisci la password dell’app.');
-  const headers={Authorization:'Bearer '+key.value.trim()};
+  const sentToken=token;
+  const headers={'X-UConnect-Client':'1'};
+  if(sentToken)headers.Authorization='Bearer '+sentToken;
   const options={headers,redirect:'error',cache:'no-store'};
   if(body!==undefined){options.method='POST';options.body=JSON.stringify(body);headers['Content-Type']='application/json'}
   const response=await fetch(path,options);
   if(!response.ok){
-    if(response.status===401)throw Error('Password dell’app non valida.');
     const data=await response.json().catch(()=>({}));
+    if(data.error==='auth_required'&&sentToken===token)lockQueue();
     throw Error(errors[data.error]||'Operazione non riuscita.');
   }
   return response.json();
+}
+function storeToken(value){
+  token=value||'';
+  if(token)sessionStorage.setItem('uconnect-session',token);
+  else sessionStorage.removeItem('uconnect-session');
+}
+function lockQueue(){
+  signedIn=false;accessRequired=true;storeToken('');
+  login.hidden=false;newButton.hidden=true;signOut.hidden=true;queueSummary.hidden=true;
+  compose.hidden=true;newButton.setAttribute('aria-expanded','false');
+  url.value='';upload.value='';current={jobs:[]};jobs.replaceChildren();
+  if(settingsDialog.open)settingsDialog.close();
+  if(filesDialog.open)filesDialog.close();
+}
+async function loadAccess(){
+  try{
+    const data=await api('/api/access');
+    accessRequired=data.required;
+    if(data.authenticated)await refresh();
+    else lockQueue();
+  }catch(e){message.textContent=e.message}
 }
 function bytes(value){
   const units=['B','KB','MB','GB','TB'];let i=0;
@@ -206,13 +260,36 @@ function render(){
     }
     if(focus)Array.from(jobs.querySelectorAll('button')).find(button=>button.dataset.focus===focus)?.focus({preventScroll:true});
 }
-document.getElementById('settings-open').onclick=async()=>{
+async function openSettingsSection(section){
+  const request=++settingsRequest;
+  const showAccess=section==='access';
+  accessTab.setAttribute('aria-pressed',String(showAccess));
+  transferTab.setAttribute('aria-pressed',String(!showAccess));
+  accessForm.hidden=true;settingsForm.hidden=true;
+  settingsNotice.hidden=false;settingsNotice.textContent='Caricamento…';
   try{
-    const data=await api('/api/settings');settingsRevision=data.revision;
-    for(const field of [...folders,...numbers])document.getElementById(field).value=data[field];
-    settingsStatus.textContent='';settingsDialog.showModal();
-  }catch(e){message.textContent=e.message}
+    if(showAccess){
+      const data=await api('/api/access/settings');
+      if(request!==settingsRequest||!settingsDialog.open)return;
+      accessRevision=data.revision;hasPassword=data.has_password;
+      accessUser.value=data.username;accessToggle.checked=data.required;accessPassword.value='';
+      accessStatus.textContent='';updatePasswordHint();accessForm.hidden=false;
+    }else{
+      const data=await api('/api/settings');
+      if(request!==settingsRequest||!settingsDialog.open)return;
+      settingsRevision=data.revision;
+      for(const field of [...folders,...numbers])document.getElementById(field).value=data[field];
+      settingsStatus.textContent='';settingsForm.hidden=false;
+    }
+    settingsNotice.hidden=true;
+  }catch(e){if(request===settingsRequest)settingsNotice.textContent=e.message}
+}
+document.getElementById('settings-open').onclick=()=>{
+  if(login.hidden===false){message.textContent=errors.auth_required;loginUser.focus();return}
+  settingsDialog.showModal();openSettingsSection('downloads');
 };
+transferTab.onclick=()=>openSettingsSection('downloads');
+accessTab.onclick=()=>openSettingsSection('access');
 document.getElementById('settings-close').onclick=()=>settingsDialog.close();
 settingsForm.onsubmit=async event=>{
   event.preventDefault();
@@ -224,6 +301,26 @@ settingsForm.onsubmit=async event=>{
     const result=await api('/api/settings',body);settingsRevision=result.revision;
     settingsStatus.textContent=result.torrent_applied?'Impostazioni salvate.':'Salvate. Verranno applicate a Transmission quando sarà disponibile.';
   }catch(e){settingsStatus.textContent=e.message}
+  finally{submit.disabled=false}
+};
+function updatePasswordHint(){
+  accessPassword.required=accessToggle.checked&&!hasPassword;
+  document.getElementById('password-hint').textContent=hasPassword
+    ?'Lascia vuoto per mantenere la password attuale.'
+    :'Scegli una password di almeno 8 caratteri prima di attivare il login.';
+}
+accessToggle.onchange=updatePasswordHint;
+accessForm.onsubmit=async event=>{
+  event.preventDefault();
+  const submit=accessForm.querySelector('button[type="submit"]');submit.disabled=true;
+  try{
+    const result=await api('/api/access/settings',{required:accessToggle.checked,username:accessUser.value,
+      password:accessPassword.value,revision:accessRevision});
+    storeToken(result.token);accessRequired=result.required;
+    accessRevision=result.revision;hasPassword=result.has_password;accessUser.value=result.username;
+    accessPassword.value='';updatePasswordHint();signOut.hidden=!accessRequired;
+    accessStatus.textContent='Accesso salvato.';
+  }catch(e){accessStatus.textContent=e.message}
   finally{submit.disabled=false}
 };
 function openFiles(job){
@@ -266,11 +363,10 @@ filesDialog.onclose=()=>{fileRequest++;fileJob=null};
 async function refresh(){
   if(busy)return;
   busy=true;
-  const activeKey=key.value;
   try{
     const updated=await api('/api/jobs');
-    if(activeKey!==key.value)return;
-    current=updated;signedIn=true;login.hidden=true;toolbar.hidden=false;queueSummary.hidden=false;
+    if(login.hidden===false)return;
+    current=updated;signedIn=true;newButton.hidden=false;signOut.hidden=!accessRequired;queueSummary.hidden=false;
     message.textContent=current.torrent_available?'':errors.torrent_engine_unavailable;
     render();
   }catch(e){message.textContent=e.message}
@@ -278,12 +374,23 @@ async function refresh(){
 }
 document.getElementById('refresh').onclick=refresh;
 filter.onchange=render;
-document.getElementById('new').onclick=event=>{
+newButton.onclick=event=>{
   compose.hidden=!compose.hidden;event.currentTarget.setAttribute('aria-expanded',String(!compose.hidden));
   if(!compose.hidden)url.focus();
 };
-login.onsubmit=event=>{event.preventDefault();refresh()};
-document.getElementById('sign-out').onclick=clearAccess;
+login.onsubmit=async event=>{
+  event.preventDefault();
+  const submit=login.querySelector('button[type="submit"]');submit.disabled=true;
+  try{
+    const result=await api('/api/access/login',{username:loginUser.value,password:loginPassword.value});
+    storeToken(result.token);loginPassword.value='';login.hidden=true;await loadAccess();
+  }catch(e){message.textContent=e.message}
+  finally{submit.disabled=false}
+};
+signOut.onclick=async()=>{
+  try{await api('/api/access/logout',{});lockQueue();message.textContent='';loginUser.focus()}
+  catch(e){message.textContent=e.message}
+};
 compose.onsubmit=async event=>{
   event.preventDefault();
   try{
@@ -302,6 +409,7 @@ compose.onsubmit=async event=>{
   }catch(e){message.textContent=e.message}
 };
 setInterval(()=>{if(signedIn&&!document.hidden){refresh();if(filesDialog.open)loadFiles()}},3500);
+loadAccess();
 </script>
 </body>
 </html>
