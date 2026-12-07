@@ -14,6 +14,8 @@ L’editor supporta formattazione, checklist, foto, audio, link, schede contatto
 
 ## UConnect Download
 
+Il pannello web usa tre aree su desktop: filtri della coda, elenco dei trasferimenti e dettaglio con avanzamento e azioni. Da **Impostazioni** puoi aprire Trasferimenti, Accesso, Aspetto e Lingua.
+
 ### Installazione
 
 1. In Umbrel apri **App Store → ⋯ → Store comunitari** e aggiungi `https://github.com/Ferrazzi/uconnect-repo`. Puoi usare anche **Applicazioni → Umbrel App Store → Aggiungi store comunitario** in UConnect con l’account proprietario.

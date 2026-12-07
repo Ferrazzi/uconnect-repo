@@ -1,145 +1,91 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>UConnect Download</title>
-<style>
-  :root{color-scheme:dark;font:15px system-ui;background:#140e24;color:#f4efff}
-  *{box-sizing:border-box} body{max-width:940px;margin:auto;padding:1.5rem 1rem}
-  h1,h2,p{margin:0} h1{font-size:1.5rem} h2{font-size:1rem}
-  header,.bar,.rates,.row,.actions{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap}
-  header,.bar,.rates{justify-content:space-between}
-  header{margin-bottom:1.1rem}
-  form,.panel,.job{background:#211638;border:1px solid #443163;border-radius:14px;padding:.85rem;margin-bottom:.65rem}
-  label,small,.meta{color:#c4b4dd}
-  input,button,select{font:inherit;border-radius:9px;padding:.5rem .7rem}
-  input,select{border:1px solid #604885;background:#150d28;color:inherit}
-  input:not([type=file]){min-width:0;width:100%;margin:.35rem 0}
-  button{border:0;background:#754ee4;color:white;font-weight:650;cursor:pointer;min-height:2.4rem}
-  button.secondary{background:#392951}.job strong{overflow-wrap:anywhere}.job .filename{min-width:0;flex:1}
-  .job .row{align-items:flex-start}.dot{display:grid;place-items:center;flex:none;width:2.35rem;height:2.35rem;background:#3a285b;color:#dac6ff;border-radius:11px;font-weight:800}
-  .job .meta{display:flex;justify-content:space-between;gap:.6rem;flex-wrap:wrap;margin-top:.25rem;font-size:.82rem}
-  .actions{margin-top:.55rem}.actions button{min-height:1.9rem;font-size:.82rem}
-  .rates{color:#d8c8ff;font-size:.85rem;margin:.75rem 0 0}.rates span{white-space:nowrap}
-  progress{display:block;width:100%;height:.55rem;margin:.45rem 0;accent-color:#b695ff}
-  #message{margin:.5rem 0;min-height:1.2rem;color:#ffcba5}
-  #compose[hidden]{display:none}
-  [hidden]{display:none!important}
-  #compose label+input{max-width:100%}
-  :root{background:#130d25}
-  body{max-width:1040px;padding:2rem clamp(1rem,4vw,2.4rem)}
-  .brand{display:flex;align-items:center;gap:.8rem}
-  .brand img{width:44px;height:44px;border-radius:12px}
-  .brand span{display:block;color:#c4b4dd;font-size:.86rem;margin-top:.25rem}
-  header{gap:1rem;margin-bottom:1.55rem}
-  button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #d8c8ff;outline-offset:3px}
-  .panel{background:linear-gradient(130deg,#2c1c49,#211638);padding:1rem;margin-bottom:1rem}
-  .job{padding:1rem;transition:border-color .15s}
-  .job:hover{border-color:#795c9d}
-  .job .row{flex-wrap:nowrap}
-  .job .dot[data-state="completed"]{background:#1d443b;color:#8ee1b7}
-  .job .dot[data-state="failed"]{background:#502849;color:#ffb8bd}
-  .job .dot[data-state="paused"]{background:#483653;color:#f1d3a9}
-  .job .actions{padding-left:3.05rem}
-  .job .actions button[data-primary="true"]{background:#533485}
-  .rates span{background:#1d1333;border-radius:20px;padding:.45rem .8rem;font-variant-numeric:tabular-nums}
-  .empty{color:#c4b4dd;text-align:center;padding:2.5rem .75rem;border:1px dashed #604885;border-radius:14px}
-  dialog{width:min(620px,calc(100% - 1.6rem));max-height:85dvh;border:1px solid #70528d;border-radius:19px;
-    background:#211638;color:inherit;padding:1.1rem;box-shadow:0 12px 50px #090412}
-  dialog::backdrop{background:#090514bb}
-  dialog .bar{margin-bottom:.8rem}
-  dialog form{padding:0;margin:0;border:0;background:transparent}
-  .fields{display:grid;grid-template-columns:1fr 1fr;gap:.6rem 1rem;margin:.75rem 0}
-  .fields label{display:block}
-  dialog p{color:#c4b4dd;font-size:.9rem;overflow-wrap:anywhere}
-  .file-list{list-style:none;padding:0;margin:.6rem 0 1rem}
-  .file-list li{border-bottom:1px solid #443163;padding:.65rem .15rem;overflow-wrap:anywhere}
-  .settings-nav{display:flex;gap:.45rem;margin:0 0 1rem}
-  .settings-nav button[aria-pressed="true"]{background:#754ee4}
-  .toggle{display:flex;align-items:center;gap:.7rem;background:#2c1c49;padding:.75rem;border-radius:10px;margin-bottom:.6rem}
-  .toggle input{accent-color:#aa80f8;width:1.2rem;height:1.2rem;flex:none}
-  #access-form p{margin-bottom:1rem}
-  #access-status{margin-top:.65rem}
-  .layout{display:grid;grid-template-columns:175px minmax(0,1fr);gap:1.2rem;align-items:start}
-  .sidebar{display:grid;gap:.35rem;background:#211638;border:1px solid #443163;border-radius:14px;padding:.65rem}
-  .sidebar button{text-align:left;background:transparent;color:#e3daf4}
-  .sidebar button:hover,.sidebar button[aria-pressed="true"]{background:#533485;color:white}
-  .queue-main{min-width:0}
-  #message:empty{display:none}
-  .folder-control{display:flex;align-items:center;gap:.5rem;margin:.28rem 0 .65rem}
-  .folder-control input{flex:1;margin:0}
-  .folder-control button{flex:none}
-  .destination{border:1px solid #443163;border-radius:12px;padding:.7rem;margin:0 0 .7rem}
-  .destination legend{font-weight:650;padding:0 .35rem}
-  .disk-link{display:inline-flex;align-items:center;background:#392951;color:white;border-radius:9px;
-    padding:.5rem .7rem;min-height:2.4rem;font-weight:650;text-decoration:none}
-  .disk-link:focus-visible{outline:2px solid #d8c8ff;outline-offset:3px}
-  .destination .folder-control{margin-bottom:0}
-  #disk-instructions{margin:.65rem 0;padding:.65rem;border-radius:9px;background:#2c1c49}
-  .folder-list{display:grid;gap:.3rem;max-height:42dvh;overflow:auto;margin:.7rem 0}
-  .folder-entry{text-align:left}
-  .folder-path{overflow-wrap:anywhere}
-  #queue-search{margin:0;width:min(100%,14rem)}
-  @media(max-width:720px){.layout{grid-template-columns:1fr;gap:.8rem}
-    .sidebar{display:flex;flex-wrap:wrap;gap:.25rem;padding:.38rem}.sidebar button{min-height:2.1rem;padding:.3rem .62rem}}
-  @media(max-width:520px){header{align-items:flex-start}.job .actions{padding-left:0}.fields{grid-template-columns:1fr}}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UConnect Download</title>
+  <link rel="icon" href="/icon.png">
+  <link rel="stylesheet" href="/app.css">
+  <script defer src="/i18n.js"></script>
+  <script defer src="/app.js"></script>
 </head>
 <body>
-<header>
-  <div class="brand"><img src="/icon.png" alt=""><div><h1>UConnect Download</h1><span data-i18n>Server downloads</span></div></div>
-  <div class="row"><button id="new" type="button" aria-controls="compose" aria-expanded="false" hidden data-i18n>+ Add</button>
-    <button id="sign-out" class="secondary" type="button" hidden data-i18n>Sign out of UConnect</button></div>
+<header class="topbar">
+  <div class="brand"><img src="/icon.png" alt=""><h1>UConnect <span>Download</span></h1></div>
+  <div class="header-actions">
+    <span id="connection"><i></i><span id="connection-text" data-i18n>Connecting…</span></span>
+    <button id="refresh" class="icon-button secondary" type="button" aria-label="Refresh" data-i18n-label data-icon="sync" hidden></button>
+    <button id="settings-open" class="secondary" type="button" data-icon="settings" hidden><span data-i18n>Settings</span></button>
+    <button id="new" type="button" aria-controls="compose" aria-expanded="false" data-icon="plus" hidden><span data-i18n>Add download</span></button>
+    <button id="sign-out" class="icon-button secondary" type="button" aria-label="Sign out of UConnect" data-i18n-label data-icon="exit" hidden></button>
+  </div>
 </header>
-<div class="layout">
-<nav class="sidebar" aria-label="UConnect Download">
-  <button type="button" data-filter="all" aria-pressed="true" hidden data-i18n>Queue</button>
-  <button type="button" data-filter="active" aria-pressed="false" hidden data-i18n>Active</button>
-  <button type="button" data-filter="done" aria-pressed="false" hidden data-i18n>Completed</button>
-  <button type="button" id="settings-open" data-i18n>Settings</button>
-</nav>
-<div class="queue-main">
-<form id="login" hidden>
+<div id="message" role="status"></div>
+<form id="login" class="login" hidden>
+  <h2 data-i18n>Sign in</h2>
   <label for="login-user" data-i18n>UConnect username</label>
   <input id="login-user" autocomplete="username" maxlength="64" required>
   <label for="login-password" data-i18n>UConnect password</label>
   <input id="login-password" type="password" autocomplete="current-password" maxlength="128" required>
   <button type="submit" data-i18n>Sign in</button>
 </form>
-<form id="compose" hidden>
-  <label for="url" data-i18n>HTTP(S) link, .torrent link or magnet</label>
-  <input id="url" type="text" inputmode="url" placeholder="https://… or magnet:…" data-i18n-placeholder autocomplete="off" maxlength="8192">
-  <label for="torrent" data-i18n>Or choose a .torrent file</label>
-  <div class="row"><input id="torrent" type="file" accept=".torrent,application/x-bittorrent"></div>
-  <div class="actions"><button type="submit" data-i18n>Start</button></div>
-</form>
-<div id="message" role="status"></div>
-<section id="queue-summary" class="panel" aria-label="Transfer summary" data-i18n-label hidden>
-  <div class="bar">
-    <h2 id="count"></h2>
-    <div class="row">
-      <input id="queue-search" type="search" aria-label="Search downloads" placeholder="Search downloads" data-i18n-label data-i18n-placeholder>
-      <label for="filter" data-i18n>Filter</label>
-      <select id="filter"><option value="all" data-i18n>All</option><option value="active" data-i18n>Active</option>
-        <option value="paused" data-i18n>Paused</option><option value="done" data-i18n>Completed</option><option value="failed" data-i18n>Errors</option></select>
-      <button type="button" class="secondary" id="refresh" data-i18n>Refresh</button>
+<main id="dashboard" class="layout" data-pane="list" hidden>
+  <nav class="sidebar" aria-label="UConnect Download">
+    <h2 data-i18n>Transfers</h2>
+    <button type="button" data-filter="all" aria-pressed="true" data-icon="queue"><span data-i18n>Queue</span><small aria-hidden="true"></small></button>
+    <button type="button" data-filter="active" aria-pressed="false" data-icon="down"><span data-i18n>Active</span><small aria-hidden="true"></small></button>
+    <button type="button" data-filter="paused" aria-pressed="false" data-icon="pause"><span data-i18n>Paused</span><small aria-hidden="true"></small></button>
+    <button type="button" data-filter="done" aria-pressed="false" data-icon="check"><span data-i18n>Completed</span><small aria-hidden="true"></small></button>
+    <button type="button" data-filter="failed" aria-pressed="false" data-icon="warning"><span data-i18n>Errors</span><small aria-hidden="true"></small></button>
+    <div class="rates">
+      <div><span data-i18n>Download rate</span><strong id="dl">0 B/s</strong></div>
+      <div><span data-i18n>Upload rate</span><strong id="ul">0 B/s</strong></div>
     </div>
-  </div>
-  <div class="rates"><span id="dl">↓ 0 B/s</span><span id="ul">↑ 0 B/s</span></div>
-</section>
-<main id="jobs"></main>
-</div>
-</div>
-<dialog id="settings-dialog" aria-labelledby="settings-title">
-  <div class="bar"><h2 id="settings-title" data-i18n>Settings</h2><button id="settings-close" class="secondary" type="button" data-i18n>Close</button></div>
-  <nav class="settings-nav" aria-label="Settings sections" data-i18n-label>
-    <button type="button" class="secondary" id="tab-downloads" aria-controls="settings-form" aria-pressed="false" data-i18n>Transfers</button>
-    <button type="button" class="secondary" id="tab-access" aria-controls="access-form" aria-pressed="false" data-i18n>Access</button>
-    <button type="button" class="secondary" id="tab-language" aria-controls="language-form" aria-pressed="false" data-i18n>Language</button>
   </nav>
-  <p id="settings-notice" role="status" hidden></p>
-  <form id="settings-form" hidden>
+  <section class="queue-main" aria-labelledby="queue-title">
+    <div id="queue-summary" class="queue-head">
+      <h2 id="queue-title" data-i18n>Queue</h2>
+      <p id="count"></p>
+      <label class="search" data-icon="search">
+        <input id="queue-search" type="search" aria-label="Search downloads" placeholder="Search downloads" data-i18n-label data-i18n-placeholder>
+      </label>
+    </div>
+    <div id="jobs"></div>
+  </section>
+  <section id="detail" class="detail" aria-label="Download details" data-i18n-label>
+    <div class="detail-bar"><button id="detail-back" class="secondary" type="button" data-icon="back"><span data-i18n>Back to queue</span></button></div>
+    <div id="detail-empty" class="detail-empty">
+      <span class="empty-icon" data-icon="down"></span>
+      <h2 data-i18n>Select a download</h2>
+      <p data-i18n>Open a transfer to see its progress and files.</p>
+    </div>
+    <div id="job-detail" hidden></div>
+    <form id="compose" class="compose" hidden>
+      <h2 data-i18n>Add download</h2>
+      <label for="url" data-i18n>HTTP(S) link, .torrent link or magnet</label>
+      <input id="url" type="text" inputmode="url" placeholder="https://… or magnet:…" data-i18n-placeholder autocomplete="off" maxlength="8192">
+      <label for="torrent" data-i18n>Or choose a .torrent file</label>
+      <input id="torrent" type="file" accept=".torrent,application/x-bittorrent">
+      <div class="actions"><button id="compose-cancel" class="secondary" type="button" data-i18n>Cancel</button><button type="submit" data-i18n>Start</button></div>
+    </form>
+  </section>
+</main>
+<main id="settings-dialog" class="settings" aria-labelledby="settings-title" hidden>
+  <div class="settings-heading">
+    <button id="settings-close" class="secondary" type="button" data-icon="back"><span data-i18n>Back to queue</span></button>
+    <h2 id="settings-title" data-i18n>Settings</h2>
+  </div>
+  <div class="settings-layout">
+    <nav class="settings-nav" aria-label="Settings sections" data-i18n-label>
+      <button type="button" id="tab-downloads" data-settings="downloads" aria-controls="settings-form" aria-pressed="false" data-icon="drive"><span data-i18n>Transfers</span></button>
+      <button type="button" id="tab-access" data-settings="access" aria-controls="access-form" aria-pressed="false" data-icon="lock"><span data-i18n>Access</span></button>
+      <button type="button" id="tab-appearance" data-settings="appearance" aria-controls="appearance-panel" aria-pressed="false" data-icon="moon"><span data-i18n>Appearance</span></button>
+      <button type="button" id="tab-language" data-settings="language" aria-controls="language-form" aria-pressed="false" data-icon="globe"><span data-i18n>Language</span></button>
+    </nav>
+    <div class="settings-panel">
+      <p id="settings-notice" role="status" hidden></p>
+<form id="settings-form" hidden>
+    <h3 data-i18n>Transfers</h3>
     <p data-i18n>Browse drives opens Umbrel, where you can choose the internal drive, a connected USB drive or a mounted network share.</p>
     <fieldset class="destination">
       <legend data-i18n>Download folder</legend>
@@ -174,6 +120,7 @@
     <div class="actions"><button type="submit" data-i18n>Save settings</button></div>
   </form>
   <form id="access-form" hidden>
+    <h3 data-i18n>Access</h3>
     <label class="toggle"><input id="access-required" type="checkbox"><span data-i18n>Require a UConnect username and password</span></label>
     <p data-i18n>When off, the Umbrel session is used. Keep Umbrel login enabled in the app settings on the NAS.</p>
     <label for="access-user" data-i18n>Username</label>
@@ -186,12 +133,21 @@
     <div class="actions"><button type="submit" data-i18n>Save access</button></div>
   </form>
   <form id="language-form" hidden>
+    <h3 data-i18n>Language</h3>
     <label for="language" data-i18n>Web interface language</label>
     <select id="language"><option value="en">English</option><option value="it">Italiano</option></select>
     <div id="language-status" role="status"></div>
     <div class="actions"><button type="submit" data-i18n>Save language</button></div>
   </form>
-</dialog>
+      <section id="appearance-panel" hidden>
+        <h3 data-i18n>Appearance</h3>
+        <p data-i18n>These preferences apply to this browser.</p>
+        <label for="theme" data-i18n>Theme</label>
+        <select id="theme"><option value="light" data-i18n>Light</option><option value="dark" data-i18n>Dark</option><option value="system" data-i18n>System</option></select>
+      </section>
+    </div>
+  </div>
+</main>
 <dialog id="folder-dialog" aria-labelledby="folder-title">
   <div class="bar"><h2 id="folder-title"></h2><button id="folder-close" class="secondary" type="button" data-i18n>Close</button></div>
   <p id="folder-path" class="folder-path"></p>
@@ -205,367 +161,5 @@
   <p id="files-name"></p><p id="files-status" role="status"></p><ul id="files-list" class="file-list"></ul>
   <div class="bar"><button id="files-prev" class="secondary" type="button" data-i18n>Previous</button><button id="files-next" class="secondary" type="button" data-i18n>Next</button></div>
 </dialog>
-<script src="/i18n.js"></script>
-<script>
-const url=document.getElementById('url');
-const upload=document.getElementById('torrent'), compose=document.getElementById('compose');
-const message=document.getElementById('message'), jobs=document.getElementById('jobs'), filter=document.getElementById('filter');
-const states={queued:'Queued',running:'Downloading',paused:'Paused',completed:'Finished',failed:'Error',cancelled:'Cancelled',
-  seeding:'Seeding',metadata:'Finding metadata',checking:'Checking files'};
-const groups={active:['queued','running','seeding','metadata','checking'],paused:['paused'],done:['completed','seeding'],failed:['failed']};
-const actions={queued:[['pause','Pause'],['cancel','Cancel']],running:[['pause','Pause'],['cancel','Cancel']],
-  paused:[['resume','Resume'],['cancel','Cancel']],failed:[['retry','Retry'],['forget','Remove from history']],
-  completed:[['forget','Remove from history']],cancelled:[['forget','Remove from history']],
-  seeding:[['pause','Stop seeding'],['forget','Remove from history']],
-  metadata:[['pause','Pause'],['cancel','Cancel']],checking:[['pause','Pause'],['cancel','Cancel']]};
-const errors={torrent_engine_unavailable:'The torrent engine is unavailable. Direct downloads are still available.',
-  torrent_duplicate:'This torrent is already in the queue.',invalid_magnet:'Enter a valid BitTorrent v1 magnet link.',
-  torrent_version_unsupported:'This BitTorrent format is unsupported.',invalid_torrent:'The .torrent file is invalid or too large.',
-  invalid_folder:'Use a relative path to an existing writable subfolder.',
-  invalid_settings:'Check the values you entered.',settings_changed:'Settings changed on the server. Close and reopen this screen.',
-  job_not_found:'The download was removed.',
-  auth_required:'Sign in with your UConnect account to continue.',
-  invalid_credentials:'Invalid UConnect username or password.',
-  invalid_access_settings:'Check your username and try again.',
-  password_required:'Set a password to enable sign-in.',
-  invalid_password:'Use a password of 8 to 128 characters.',
-  too_many_attempts:'Too many attempts. Wait a minute and try again.',
-  invalid_language:'Choose English or Italiano.'};
-let current={jobs:[]}, busy=false, signedIn=false, accessRequired=false;
-let token=sessionStorage.getItem('uconnect-session')||'';
-const login=document.getElementById('login'), newButton=document.getElementById('new');
-const loginUser=document.getElementById('login-user'), loginPassword=document.getElementById('login-password');
-const queueSummary=document.getElementById('queue-summary'), signOut=document.getElementById('sign-out');
-const shortcuts=Array.from(document.querySelectorAll('.sidebar [data-filter]'));
-const search=document.getElementById('queue-search');
-const settingsDialog=document.getElementById('settings-dialog'), filesDialog=document.getElementById('files-dialog');
-const settingsForm=document.getElementById('settings-form'), settingsStatus=document.getElementById('settings-status');
-const accessForm=document.getElementById('access-form'), accessStatus=document.getElementById('access-status');
-const accessUser=document.getElementById('access-user'), accessPassword=document.getElementById('access-password');
-const accessToggle=document.getElementById('access-required'), settingsNotice=document.getElementById('settings-notice');
-const transferTab=document.getElementById('tab-downloads'), accessTab=document.getElementById('tab-access');
-const languageTab=document.getElementById('tab-language'), languageForm=document.getElementById('language-form');
-const languageSelect=document.getElementById('language'), languageStatus=document.getElementById('language-status');
-let settingsRevision, accessRevision, hasPassword=false, settingsRequest=0, fileJob=null, fileOffset=0, filePageSize=80, fileRequest=0;
-const folderDialog=document.getElementById('folder-dialog');
-const folderList=document.getElementById('folder-list'), folderUse=document.getElementById('folder-use');
-const folderParent=document.getElementById('folder-parent'), folderStatus=document.getElementById('folder-status');
-let folderRequest=0;
-const umbrelSettings=new URL('/?dialog=app-settings&app=uconnect-downloads&view=storage',location.origin);
-umbrelSettings.port='';
-const diskInstructions=document.getElementById('disk-instructions');
-for(const link of document.querySelectorAll('[data-storage-slot]')){
-  link.href=umbrelSettings.href;
-  link.onclick=()=>{
-    diskInstructions.textContent=t('In Umbrel, open Access to your folders and select “{slot}”. Choose a drive and folder, save, then return here.')
-      .replace('{slot}',link.dataset.storageSlot);
-    diskInstructions.hidden=false;
-  };
-}
-const folders=['download_subfolder','temporary_subfolder'];
-const numbers=['download_limit','upload_limit','active_torrents','seed_ratio'];
-async function api(path,body) {
-  const sentToken=token;
-  const headers={'X-UConnect-Client':'1'};
-  if(sentToken)headers.Authorization='Bearer '+sentToken;
-  const options={headers,redirect:'error',cache:'no-store'};
-  if(body!==undefined){options.method='POST';options.body=JSON.stringify(body);headers['Content-Type']='application/json'}
-  const response=await fetch(path,options);
-  if(!response.ok){
-    const data=await response.json().catch(()=>({}));
-    if(data.error==='auth_required'&&sentToken===token)lockQueue();
-    throw Error(t(errors[data.error]||'The operation failed.'));
-  }
-  return response.json();
-}
-function storeToken(value){
-  token=value||'';
-  if(token)sessionStorage.setItem('uconnect-session',token);
-  else sessionStorage.removeItem('uconnect-session');
-}
-function lockQueue(){
-  signedIn=false;accessRequired=true;storeToken('');
-  login.hidden=false;newButton.hidden=true;signOut.hidden=true;queueSummary.hidden=true;
-  for(const button of shortcuts)button.hidden=true;
-  compose.hidden=true;newButton.setAttribute('aria-expanded','false');
-  url.value='';upload.value='';current={jobs:[]};jobs.replaceChildren();
-  if(settingsDialog.open)settingsDialog.close();
-  if(filesDialog.open)filesDialog.close();
-  if(folderDialog.open)folderDialog.close();
-}
-async function loadAccess(){
-  try{
-    const data=await api('/api/access');
-    setWebLanguage(data.language);
-    accessRequired=data.required;
-    if(data.authenticated)await refresh();
-    else lockQueue();
-  }catch(e){message.textContent=e.message}
-}
-function bytes(value){
-  const units=['B','KB','MB','GB','TB'];let i=0;
-  while(value>=1024&&i<units.length-1){value/=1024;i++}
-  return new Intl.NumberFormat(webLanguage,{maximumFractionDigits:i===0?0:1}).format(value)+' '+units[i];
-}
-const percentage=value=>new Intl.NumberFormat(webLanguage,{style:'percent',maximumFractionDigits:1}).format(Math.min(1,value));
-function render(){
-    const focus=document.activeElement?.dataset.focus;
-    jobs.replaceChildren();
-    const needle=search.value.trim().toLocaleLowerCase();
-    const shown=current.jobs.filter(job=>(filter.value==='all'||groups[filter.value].includes(job.status))
-      &&job.name.toLocaleLowerCase().includes(needle));
-    for(const button of shortcuts)button.setAttribute('aria-pressed',String(button.dataset.filter===filter.value));
-    document.getElementById('count').textContent=shown.length+' / '+current.jobs.length+' '+t('tasks');
-    document.getElementById('dl').textContent='↓ '+bytes(current.download_speed||0)+'/s';
-    document.getElementById('ul').textContent='↑ '+bytes(current.upload_speed||0)+'/s';
-    if(!shown.length){const empty=document.createElement('p');empty.className='empty';empty.textContent=t('No downloads in this view');jobs.append(empty);return}
-    for(const job of shown){
-      const card=document.createElement('article');card.className='job';
-      const row=document.createElement('div');row.className='row';
-      const dot=document.createElement('span');dot.className='dot';dot.dataset.state=job.status;dot.setAttribute('aria-hidden','true');
-      dot.textContent={completed:'✓',paused:'Ⅱ',failed:'!',seeding:'↑',cancelled:'×'}[job.status]||'↓';
-      row.append(dot);
-      const file=document.createElement('div');file.className='filename';row.append(file);
-      const title=document.createElement('strong');title.textContent=job.name;file.append(title);
-      const caption=document.createElement('div');caption.className='meta';
-      const state=document.createElement('span');state.textContent=t(states[job.status]||job.status)+' · '+(job.kind||'HTTP').toUpperCase();
-      const amount=document.createElement('span');amount.textContent=bytes(job.received)+(job.total?' / '+bytes(job.total):'');
-      caption.append(state,amount);file.append(caption);
-      if(job.total>0){const progress=document.createElement('progress');progress.max=job.total;progress.value=job.received;
-        progress.setAttribute('aria-label',t('Progress'));file.append(progress)}
-      const pace=document.createElement('div');pace.className='meta';
-      const ds=document.createElement('span');ds.textContent='↓ '+bytes(job.download_speed||0)+'/s · ↑ '+bytes(job.upload_speed||0)+'/s'
-        +(job.eta>0?' · '+Math.ceil(job.eta/60)+' min':'')+(job.peers>0?' · '+job.peers+' peer':'');
-      const pct=document.createElement('span');pct.textContent=job.total?percentage(job.received/job.total):'';
-      pace.append(ds,pct);file.append(pace);card.append(row);
-      const buttons=document.createElement('div');buttons.className='actions';
-      for(const [action,label] of [...(actions[job.status]||[]),['files','Files']]){
-        const button=document.createElement('button');button.textContent=t(label);button.className='secondary';
-        button.dataset.focus=job.id+'-'+action;
-        if(['pause','resume','retry'].includes(action))button.dataset.primary='true';
-        button.onclick=async()=>{if(action==='cancel'&&!confirm(t('Cancel this download?')))return;
-          if(action==='files'){openFiles(job);return}
-          try{await api('/api/jobs/'+job.id+'/'+action,{});await refresh()}catch(e){message.textContent=e.message}};
-        buttons.append(button);
-      }
-      card.append(buttons);
-      jobs.append(card);
-    }
-    if(focus)Array.from(jobs.querySelectorAll('button')).find(button=>button.dataset.focus===focus)?.focus({preventScroll:true});
-}
-async function openSettingsSection(section){
-  const request=++settingsRequest;
-  const showAccess=section==='access';
-  const showLanguage=section==='language';
-  accessTab.setAttribute('aria-pressed',String(showAccess));
-  languageTab.setAttribute('aria-pressed',String(showLanguage));
-  transferTab.setAttribute('aria-pressed',String(!showAccess&&!showLanguage));
-  accessForm.hidden=true;settingsForm.hidden=true;languageForm.hidden=true;
-  settingsNotice.hidden=false;settingsNotice.textContent=t('Loading…');
-  try{
-    if(showLanguage){
-      const data=await api('/api/access');
-      if(request!==settingsRequest||!settingsDialog.open)return;
-      languageSelect.value=data.language==='it'?'it':'en';
-      languageStatus.textContent='';languageForm.hidden=false;
-    }else if(showAccess){
-      const data=await api('/api/access/settings');
-      if(request!==settingsRequest||!settingsDialog.open)return;
-      accessRevision=data.revision;hasPassword=data.has_password;
-      accessUser.value=data.username;accessToggle.checked=data.required;accessPassword.value='';
-      accessStatus.textContent='';updatePasswordHint();accessForm.hidden=false;
-    }else{
-      const data=await api('/api/settings');
-      if(request!==settingsRequest||!settingsDialog.open)return;
-      settingsRevision=data.revision;
-      for(const field of [...folders,...numbers])document.getElementById(field).value=data[field];
-      settingsStatus.textContent='';settingsForm.hidden=false;
-    }
-    settingsNotice.hidden=true;
-  }catch(e){if(request===settingsRequest)settingsNotice.textContent=e.message}
-}
-document.getElementById('settings-open').onclick=()=>{
-  if(login.hidden===false){message.textContent=t(errors.auth_required);loginUser.focus();return}
-  settingsDialog.showModal();openSettingsSection('downloads');
-};
-function chooseFolder(kind,field){
-  document.getElementById('folder-title').textContent=t(kind==='downloads'?'Download folder':'Temporary torrent folder');
-  document.getElementById('folder-path').textContent='';
-  folderDialog.showModal();
-  loadFolder(kind,field,field.value.trim(),0);
-}
-async function loadFolder(kind,field,path,offset){
-  const request=++folderRequest;
-  folderStatus.textContent=t('Loading…');
-  if(offset===0)folderList.replaceChildren();
-  folderUse.disabled=folderParent.disabled=true;
-  try{
-    const page=await api('/api/folders?'+new URLSearchParams({kind,path,offset}));
-    if(request!==folderRequest||!folderDialog.open)return;
-    document.getElementById('folder-path').textContent='/'+page.path;
-    folderStatus.textContent=page.folders.length?'':t('No subfolders.');
-    folderUse.disabled=!page.writable;
-    if(!page.writable)folderStatus.textContent=t('This folder is not writable.');
-    folderUse.onclick=()=>{field.value=page.path;folderDialog.close()};
-    folderParent.disabled=!page.path;
-    folderParent.onclick=()=>loadFolder(kind,field,page.parent,0);
-    for(const item of page.folders){
-      const button=document.createElement('button');button.type='button';button.className='secondary folder-entry';
-      button.textContent=item.name;button.onclick=()=>loadFolder(kind,field,item.path,0);folderList.append(button);
-    }
-    if(page.next_offset!==null){
-      const more=document.createElement('button');more.type='button';more.className='secondary';more.textContent=t('More folders');
-      more.onclick=()=>{more.remove();loadFolder(kind,field,path,page.next_offset)};folderList.append(more);
-    }
-  }catch(e){
-    if(request!==folderRequest||!folderDialog.open)return;
-    folderStatus.textContent=e.message;
-    folderParent.disabled=!path;
-    folderParent.onclick=()=>loadFolder(kind,field,'',0);
-  }
-}
-document.getElementById('subfolder-downloads').onclick=()=>chooseFolder('downloads',document.getElementById('download_subfolder'));
-document.getElementById('subfolder-temporary').onclick=()=>chooseFolder('temporary',document.getElementById('temporary_subfolder'));
-document.getElementById('folder-close').onclick=()=>folderDialog.close();
-folderDialog.onclose=()=>{folderRequest++;folderList.replaceChildren()};
-transferTab.onclick=()=>openSettingsSection('downloads');
-accessTab.onclick=()=>openSettingsSection('access');
-languageTab.onclick=()=>openSettingsSection('language');
-document.getElementById('settings-close').onclick=()=>settingsDialog.close();
-languageForm.onsubmit=async event=>{
-  event.preventDefault();
-  const save=languageForm.querySelector('button[type="submit"]');
-  save.disabled=true;
-  try{
-    const result=await api('/api/language',{language:languageSelect.value});
-    setWebLanguage(result.language);
-    if(signedIn)render();
-    message.textContent=current.torrent_available?'':t(errors.torrent_engine_unavailable);
-    languageStatus.textContent=t('Language saved.');
-  }catch(e){languageStatus.textContent=e.message}
-  finally{save.disabled=false}
-};
-settingsForm.onsubmit=async event=>{
-  event.preventDefault();
-  const body={revision:settingsRevision};
-  for(const field of folders)body[field]=document.getElementById(field).value.trim();
-  for(const field of numbers)body[field]=document.getElementById(field).valueAsNumber;
-  const submit=settingsForm.querySelector('button[type="submit"]');submit.disabled=true;
-  try{
-    const result=await api('/api/settings',body);settingsRevision=result.revision;
-    settingsStatus.textContent=t(result.torrent_applied?'Settings saved.':'Settings saved. Transmission will apply them when available.');
-  }catch(e){settingsStatus.textContent=e.message}
-  finally{submit.disabled=false}
-};
-function updatePasswordHint(){
-  accessPassword.required=accessToggle.checked&&!hasPassword;
-  document.getElementById('password-hint').textContent=t(hasPassword
-    ?'Leave blank to keep the current password.'
-    :'Choose a password with at least 8 characters before enabling sign-in.');
-}
-accessToggle.onchange=updatePasswordHint;
-accessForm.onsubmit=async event=>{
-  event.preventDefault();
-  const submit=accessForm.querySelector('button[type="submit"]');submit.disabled=true;
-  try{
-    const result=await api('/api/access/settings',{required:accessToggle.checked,username:accessUser.value,
-      password:accessPassword.value,revision:accessRevision});
-    storeToken(result.token);accessRequired=result.required;
-    accessRevision=result.revision;hasPassword=result.has_password;accessUser.value=result.username;
-    accessPassword.value='';updatePasswordHint();signOut.hidden=!accessRequired;
-    accessStatus.textContent=t('Access settings saved.');
-  }catch(e){accessStatus.textContent=e.message}
-  finally{submit.disabled=false}
-};
-function openFiles(job){
-  fileJob=job.id;fileOffset=0;
-  document.getElementById('files-name').textContent=job.name;
-  document.getElementById('files-status').textContent=t('Loading…');
-  document.getElementById('files-list').replaceChildren();
-  filesDialog.showModal();loadFiles();
-}
-async function loadFiles(){
-  const request=++fileRequest;
-  const status=document.getElementById('files-status'), list=document.getElementById('files-list');
-  const prev=document.getElementById('files-prev'), next=document.getElementById('files-next');
-  prev.disabled=next.disabled=true;
-  try{
-    const page=await api('/api/jobs/'+fileJob+'/files?offset='+fileOffset);
-    if(request!==fileRequest||!filesDialog.open)return;
-    status.textContent=page.metadata_ready
-      ?(page.files.length?(page.offset+1)+'–'+(page.offset+page.files.length)+' / '+page.total+' '+t('files'):t('No files'))
-      :t('Waiting for magnet metadata…');
-    const rows=page.files.map(file=>{
-      const row=document.createElement('li'), title=document.createElement('strong'), caption=document.createElement('p');
-      title.textContent=file.name;
-      caption.textContent=bytes(file.received)+(file.total?' / '+bytes(file.total)+' · '+percentage(file.received/file.total):'')
-        +(file.wanted?'':' · '+t('Skipped'));
-      row.append(title,caption);
-      if(file.total){const bar=document.createElement('progress');bar.max=file.total;bar.value=file.received;bar.setAttribute('aria-label',file.name);row.append(bar)}
-      return row;
-    });
-    list.replaceChildren(...rows);
-    prev.disabled=page.offset===0;next.disabled=page.offset+page.files.length>=page.total;
-    if(!next.disabled)filePageSize=page.files.length;
-  }catch(e){if(request===fileRequest&&filesDialog.open)status.textContent=e.message}
-}
-document.getElementById('files-prev').onclick=()=>{fileOffset=Math.max(0,fileOffset-filePageSize);loadFiles()};
-document.getElementById('files-next').onclick=()=>{fileOffset+=filePageSize;loadFiles()};
-document.getElementById('files-close').onclick=()=>filesDialog.close();
-filesDialog.onclose=()=>{fileRequest++;fileJob=null};
-async function refresh(){
-  if(busy)return;
-  busy=true;
-  try{
-    const updated=await api('/api/jobs');
-    if(login.hidden===false)return;
-    current=updated;signedIn=true;newButton.hidden=false;signOut.hidden=!accessRequired;queueSummary.hidden=false;
-    for(const button of shortcuts)button.hidden=false;
-    message.textContent=current.torrent_available?'':t(errors.torrent_engine_unavailable);
-    render();
-  }catch(e){message.textContent=e.message}
-  finally{busy=false}
-}
-document.getElementById('refresh').onclick=refresh;
-filter.onchange=render;
-search.oninput=render;
-for(const button of shortcuts)button.onclick=()=>{filter.value=button.dataset.filter;render()};
-newButton.onclick=event=>{
-  compose.hidden=!compose.hidden;event.currentTarget.setAttribute('aria-expanded',String(!compose.hidden));
-  if(!compose.hidden)url.focus();
-};
-login.onsubmit=async event=>{
-  event.preventDefault();
-  const submit=login.querySelector('button[type="submit"]');submit.disabled=true;
-  try{
-    const result=await api('/api/access/login',{username:loginUser.value,password:loginPassword.value});
-    storeToken(result.token);loginPassword.value='';login.hidden=true;await loadAccess();
-  }catch(e){message.textContent=e.message}
-  finally{submit.disabled=false}
-};
-signOut.onclick=async()=>{
-  try{await api('/api/access/logout',{});lockQueue();message.textContent='';loginUser.focus()}
-  catch(e){message.textContent=e.message}
-};
-compose.onsubmit=async event=>{
-  event.preventDefault();
-  try{
-    const file=upload.files[0];let body={url:url.value.trim()};
-    if(file){
-      if(url.value.trim())throw Error(t('Choose a file or enter a link.'));
-      if(file.size>2097152)throw Error(t(errors.invalid_torrent));
-      const data=new Uint8Array(await file.arrayBuffer());let binary='';
-      for(let i=0;i<data.length;i+=65536)binary+=String.fromCharCode(...data.slice(i,i+65536));
-      body={torrent:btoa(binary)};
-    }
-    if(!file&&!body.url)throw Error(t('Enter a link or choose a .torrent file.'));
-    await api('/api/jobs',body);
-    url.value='';upload.value='';compose.hidden=true;document.getElementById('new').setAttribute('aria-expanded','false');
-    await refresh()
-  }catch(e){message.textContent=e.message}
-};
-setInterval(()=>{if(signedIn&&!document.hidden){refresh();if(filesDialog.open)loadFiles()}},3500);
-loadAccess();
-</script>
 </body>
 </html>

@@ -112,7 +112,25 @@ const italian = {
   'Waiting for magnet metadata…': 'Attendo i metadati del magnet…',
   'Skipped': 'Escluso',
   'Choose a file or enter a link.': 'Scegli un file oppure inserisci un link.',
-  'Enter a link or choose a .torrent file.': 'Inserisci un link o scegli un file .torrent.'
+  'Enter a link or choose a .torrent file.': 'Inserisci un link o scegli un file .torrent.',
+  "Connecting…":"Connessione…",
+  "Server connected":"Server connesso",
+  "Server unavailable":"Server non disponibile",
+  "Add download":"Aggiungi download",
+  "Download rate":"Velocità download",
+  "Upload rate":"Velocità upload",
+  "Back to queue":"Torna alla coda",
+  "Download details":"Dettaglio download",
+  "Select a download":"Seleziona un download",
+  "Open a transfer to see its progress and files.":"Apri un trasferimento per vederne l’avanzamento e i file.",
+  "Appearance":"Aspetto",
+  "These preferences apply to this browser.":"Queste preferenze valgono per questo browser.",
+  "Theme":"Tema",
+  "Light":"Chiaro",
+  "Dark":"Scuro",
+  "System":"Di sistema",
+  "Time remaining":"Tempo rimanente",
+  "Peers":"Peer"
 };
 
 let webLanguage='en';

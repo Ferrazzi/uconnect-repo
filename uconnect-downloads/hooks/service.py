@@ -459,6 +459,11 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/icon.png":
             self.output(200, APP_ICON.read_bytes(), "image/png")
             return
+        if url.path in ("/app.css", "/app.js"):
+            content = WEB_PAGE.with_name(url.path[1:])
+            mime = "text/css" if url.path.endswith(".css") else "application/javascript"
+            self.output(200, content.read_bytes(), mime + "; charset=utf-8")
+            return
         if url.path == "/i18n.js":
             self.output(200, WEB_TRANSLATIONS.read_bytes(), "application/javascript; charset=utf-8")
             return
