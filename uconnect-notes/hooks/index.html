@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UConnect Note</title>
+  <link rel="icon" href="/icon.png">
+  <link rel="stylesheet" href="/app.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand"><img src="/icon.png" alt=""><h1>UConnect Note</h1></div>
+  <div class="row"><a id="storage" target="_blank" rel="noopener" data-t>Notes folder</a>
+    <select id="language" aria-label="Language"><option value="en">English</option><option value="it">Italiano</option></select>
+    <button id="new" class="primary" data-t>New note</button></div>
+</header>
+<main>
+  <aside>
+    <input id="query" type="search" aria-label="Search notes" placeholder="Search notes" data-placeholder>
+    <div class="filters"><button id="active" aria-pressed="true" data-t>Notes</button><button id="trash" aria-pressed="false" data-t>Trash</button></div>
+    <select id="group-filter" aria-label="Filter by group"></select>
+    <select id="tag-filter" aria-label="Filter by tag"></select>
+    <div id="list"></div>
+  </aside>
+  <section class="workspace">
+    <p id="status" role="status"></p>
+    <div id="empty" data-t>Choose a note or create one.</div>
+    <form id="editor" hidden>
+      <label data-t for="title">Title</label><input id="title" maxlength="160" placeholder="Untitled" data-placeholder>
+      <div class="fields">
+        <label><span data-t>Group</span><input id="group" maxlength="80" list="groups"></label>
+        <label><span data-t>Tags (comma separated)</span><input id="tags" maxlength="1200"></label>
+      </div>
+      <datalist id="groups"></datalist>
+      <div class="row tools" aria-label="Editor tools">
+        <button type="button" data-format="bold" data-t>Bold</button><button type="button" data-format="italic" data-t>Italic</button>
+        <button type="button" data-format="heading" data-t>Heading</button><button type="button" data-format="check" data-t>Checklist</button>
+        <button type="button" data-format="link" data-t>Link</button><button type="button" id="contact" data-t>Contact</button>
+        <button type="button" id="image" data-t>Image</button><button type="button" id="photo" data-t>Take photo</button>
+        <button type="button" id="audio" data-t>Import audio</button><button type="button" id="record" data-t>Record audio</button>
+      </div>
+      <input id="image-file" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
+      <input id="photo-file" type="file" accept="image/*" capture="environment" hidden>
+      <input id="audio-file" type="file" accept="audio/*" hidden>
+      <div class="panes"><textarea id="body" aria-label="Note content" placeholder="Write a note…" data-placeholder maxlength="64000"></textarea>
+        <div id="preview" class="preview"></div></div>
+      <div id="cards" class="cards"></div>
+      <div class="row bottom">
+        <label><input id="pin" type="checkbox"> <span data-t>Pin note</span></label>
+        <button type="button" id="delete" data-t>Move to trash</button>
+        <button type="button" id="restore" data-t>Restore</button>
+        <button type="button" id="purge" data-t>Delete permanently</button>
+        <button type="submit" class="primary" id="save" data-t>Save</button>
+      </div>
+    </form>
+  </section>
+</main>
+<dialog id="entry">
+  <form method="dialog" id="entry-form">
+    <h2 id="entry-title"></h2>
+    <div id="entry-fields"></div>
+    <div class="row bottom"><button value="cancel" formnovalidate data-t>Cancel</button><button value="ok" class="primary" data-t>OK</button></div>
+  </form>
+</dialog>
+</body>
+</html>

@@ -1,0 +1,20 @@
+services:
+  app_proxy:
+    environment:
+      APP_HOST: uconnect-notes_web_1
+      APP_PORT: 8766
+      PROXY_AUTH_ADD: "true"
+  web:
+    image: python:3.13-alpine
+    restart: unless-stopped
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      PYTHONUNBUFFERED: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ${APP_DATA_DIR}/hooks:/program:ro
+      - ${APP_DATA_ROOT:-${APP_DATA_DIR}/data}:/notes
+    command: ["python", "/program/service.py"]

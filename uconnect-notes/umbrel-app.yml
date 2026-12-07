@@ -1,0 +1,26 @@
+manifestVersion: 1
+id: uconnect-notes
+name: UConnect Note
+version: "0.1.0"
+tagline: Write and sync notes across Umbrel and Android
+description: >-
+  Write notes with photos, audio, links and contact cards. Organize them with groups
+  and tags, and recover deleted notes from the trash. Your notebook can live in a
+  folder chosen in Umbrel and sync with UConnect for Android.
+developer: UConnect
+website: https://github.com/Ferrazzi/uconnect-repo
+repo: https://github.com/Ferrazzi/uconnect-repo
+support: https://github.com/Ferrazzi/uconnect-repo/issues
+icon: https://raw.githubusercontent.com/Ferrazzi/uconnect-repo/main/uconnect-notes/hooks/icon.png
+category: productivity
+port: 8766
+path: ""
+storage:
+  dataRoot: data
+folderAccess:
+  - id: notes
+    name: Notes folder
+    note: UConnect Note saves its notebook and attachments here.
+    mounts:
+      - service: web
+        targetPath: /notes

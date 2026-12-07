@@ -1,8 +1,18 @@
-# UConnect Download per UmbrelOS
+# Store UConnect per UmbrelOS
 
-Questo repository è uno **store comunitario Umbrel**. Contiene l’app UConnect Download con interfaccia web e un’API usata dall’app Android UConnect. Il processo di download gira sul server.
+Questo repository è lo **store comunitario Umbrel** di UConnect. Contiene UConnect Download e UConnect Note, entrambi utilizzabili dal pannello web e da Android.
 
-## Installazione
+## UConnect Note
+
+1. Installa **UConnect Note** dallo store **UConnect**. Il pannello è disponibile sulla porta 8766 tramite il gateway Umbrel.
+2. Nel pannello usa **Cartella delle note / Notes folder** per aprire Archiviazione in Umbrel. In **Accesso cartelle**, scegli **Notes folder** e salva. Il taccuino e gli allegati vengono conservati nella sottocartella `UConnect Notes` della destinazione. Ogni cartella concessa identifica un taccuino. Per spostare un taccuino già utilizzato, copia prima la sua cartella `UConnect Notes` nella nuova destinazione.
+3. Su Android 0.2.0 apri **Note**, oppure **Impostazioni → Sincronizzazione note**. Scegli la modalità automatica, su reti senza limiti o manuale. Le modifiche salvate offline sono inviate quando Android può raggiungere Umbrel. Se il sistema termina forzatamente UConnect, riaprilo una volta per riattivare i lavori in background.
+
+L’editor supporta formattazione, checklist, foto, audio, link, schede contatto, taccuini, tag, note fissate e cestino. Dal browser puoi importare audio anche su HTTP. La registrazione dal microfono richiede il permesso del browser e HTTPS. L’app Android registra direttamente sul telefono. Il primo avvio importa eventuali revisioni di testo UConnect già presenti nella cartella concessa.
+
+## UConnect Download
+
+### Installazione
 
 1. In Umbrel apri **App Store → ⋯ → Store comunitari** e aggiungi `https://github.com/Ferrazzi/uconnect-repo`. Puoi usare anche **Applicazioni → Umbrel App Store → Aggiungi store comunitario** in UConnect con l’account proprietario.
 2. Apri lo store **UConnect** e installa **UConnect Download**.
@@ -11,7 +21,7 @@ Questo repository è uno **store comunitario Umbrel**. Contiene l’app UConnect
 
 Android e il pannello web mostrano la stessa coda, con avanzamento, velocità di download e upload e azioni **Pausa**, **Riprendi**, **Riprova**, **Annulla** e **Rimuovi dallo storico**. Rimuovere un torrent dalla coda conserva i file nella sua sottocartella `Torrent/<hash>`. Per i download HTTP, annullare una voce elimina il parziale e rimuovere una voce completata conserva il file scaricato. Un file HTTP che ha lo stesso nome di uno esistente viene salvato con un nuovo nome.
 
-## Impostazioni
+### Impostazioni
 
 In **Impostazioni → Accesso** puoi attivare il login aggiuntivo e scegliere l’utente e la password di UConnect Download. Con l’opzione disattivata si entra con la sessione Umbrel, che deve restare attiva nelle impostazioni dell’app sul NAS. Il login aggiuntivo vale anche per Android. Se cambi utente o password, gli altri dispositivi devono accedere nuovamente.
 
