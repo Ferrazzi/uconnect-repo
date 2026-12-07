@@ -1,7 +1,7 @@
 manifestVersion: 1
 id: uconnect-notes
 name: UConnect Note
-version: "0.2.1"
+version: "0.2.2"
 tagline: Write and sync notes across Umbrel and Android
 description: >-
   Write notes with photos, audio, links and contact cards. Organize them with groups
@@ -12,7 +12,7 @@ website: https://github.com/Ferrazzi/uconnect-repo
 repo: https://github.com/Ferrazzi/uconnect-repo
 support: https://github.com/Ferrazzi/uconnect-repo/issues
 icon: https://raw.githubusercontent.com/Ferrazzi/uconnect-repo/main/uconnect-notes/hooks/icon.png
-releaseNotes: Three-pane notebook, shared checklist view, and dedicated settings for storage, sync, theme, and language.
+releaseNotes: Show pasted and inserted website links in the note preview and reader.
 category: productivity
 port: 8766
 path: ""

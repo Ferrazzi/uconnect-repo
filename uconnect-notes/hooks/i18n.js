@@ -16,6 +16,7 @@ const tr={
   'Uploading…':'Caricamento…','Recording…':'Registrazione…','Use a website, email or phone link.':'Usa un link web, email o telefono.',
   'Loading…':'Caricamento…',
   "Settings":"Impostazioni",
+  "Link added to the note.":"Link aggiunto alla nota.",
   "Note content":"Contenuto della nota",
   "Connecting…":"Connessione…",
   "Server connected":"Server connesso",

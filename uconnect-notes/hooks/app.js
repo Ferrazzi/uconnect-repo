@@ -51,7 +51,7 @@ function message(text,error=false){
   status.textContent=t(text);
   status.hidden=!text;
   status.dataset.error=String(error);
-  if(text==='Saved.')noticeTimer=setTimeout(()=>message(''),3000);
+  if(text==='Saved.'||text==='Link added to the note.')noticeTimer=setTimeout(()=>message(''),3000);
 }
 
 function element(tag,text){
@@ -443,15 +443,25 @@ async function addTask(label){
 }
 
 function safeLink(value){
-  if(/[\s()[\]<>]/.test(value))return '';
+  if(/[\s\u0000-\u001f\u007f<>\\]/.test(value))return '';
   try{
     const uri=new URL(value);
-    if(['https:','http:'].includes(uri.protocol)&&uri.hostname&&!uri.username&&!uri.password)return uri.href;
+    if((uri.protocol==='https:'||uri.protocol==='http:')&&uri.hostname&&!uri.username&&!uri.password)return uri.href;
     if(uri.protocol==='mailto:'&&/^[^@\s?]+@[^@\s?]+$/.test(value.slice(7)))return value;
-    if(uri.protocol==='tel:'&&/^\+?[0-9().-]{3,30}$/.test(value.slice(4)))return value;
+    if(uri.protocol==='tel:'&&/^\+?[0-9.-]{3,30}$/.test(value.slice(4)))return value;
   }catch(_ignored){}
   return '';
 }
+
+function linkAddress(value){
+  if(/^\+?[0-9 ().-]{3,30}$/.test(value))return safeLink('tel:'+value.replace(/[\s()]/g,''));
+  if(value.includes('@')&&!value.includes(':')&&!value.includes('/'))return safeLink('mailto:'+value);
+  if(/^(?:localhost|(?:[\p{L}\d][\p{L}\d-]*\.)+[\p{L}\d-]+)(?::\d+)?(?:[/?#]|$)/iu.test(value)){
+    return safeLink('https://'+value);
+  }
+  return safeLink(value);
+}
+
 function linked(label,value){
   const url=safeLink(value);
   if(!url)return element('span',label);
@@ -459,15 +469,42 @@ function linked(label,value){
   if(url.startsWith('http')){a.target='_blank';a.rel='noopener noreferrer';}
   return a;
 }
-function inline(node,line){
-  const pattern=/\[([^\]\n]+)\]\(([^)\n]+)\)|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*/g;
+
+function appendPlainLinks(node,text){
   let end=0;
-  for(const match of line.matchAll(pattern)){
-    node.append(line.slice(end,match.index));
-    node.append(match[1]?linked(match[1],match[2]):element(match[3]?'strong':'em',match[3]||match[4]));
+  for(const match of text.matchAll(/\b(?:https?:\/\/|www\.)[^\s<>]+/gi)){
+    node.append(text.slice(end,match.index));
+    let address=match[0].replace(/[.,;:!?'"’”}]+$/u,'');
+    for(const [open,close] of [['(',')'],['[',']']]){
+      if(!address.endsWith(close))continue;
+      let balance=0;
+      for(const char of address)balance+=char===open?1:char===close?-1:0;
+      let end=address.length;
+      while(balance<0&&address[end-1]===close){end--;balance++;}
+      address=address.slice(0,end);
+    }
+    const url=safeLink(address.toLowerCase().startsWith('www.')?'https://'+address:address);
+    if(url)node.append(linked(address,url),match[0].slice(address.length));
+    else node.append(match[0]);
     end=match.index+match[0].length;
   }
-  node.append(line.slice(end));
+  node.append(text.slice(end));
+}
+
+function inline(node,line){
+  const pattern=/\[([^\]\n]+)\]\(((?:[^()\s]|\([^()\s]*\))+)\)|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*/g;
+  let end=0;
+  for(const match of line.matchAll(pattern)){
+    appendPlainLinks(node,line.slice(end,match.index));
+    if(match[1])node.append(linked(match[1],match[2]));
+    else{
+      const emphasis=element(match[3]?'strong':'em');
+      appendPlainLinks(emphasis,match[3]||match[4]);
+      node.append(emphasis);
+    }
+    end=match.index+match[0].length;
+  }
+  appendPlainLinks(node,line.slice(end));
 }
 function renderPreview(){
   const preview=$('preview');preview.replaceChildren();
@@ -519,26 +556,52 @@ function renderCards(){
 }
 function promptFields(title,fields,onSave){
   $('entry-title').textContent=t(title);$('entry-fields').replaceChildren();
-  const inputs=fields.map(([name,max])=>{
+  const feedback=$('entry-error');
+  feedback.hidden=true;
+  const inputs=fields.map(([name,max,initial=''])=>{
     const label=element('label',t(name)), field=element('input');
-    field.maxLength=max;label.append(field);$('entry-fields').append(label);return field;
+    field.maxLength=max;
+    field.value=initial.slice(0,max);
+    label.append(field);$('entry-fields').append(label);return field;
   });
-  dialog.returnValue='';dialog.showModal();
-  dialog.onclose=()=>{if(dialog.returnValue==='ok')onSave(...inputs.map(input=>input.value.trim()));};
+  $('entry-form').onsubmit=event=>{
+    if(event.submitter?.value==='cancel')return;
+    const failure=onSave(...inputs.map(input=>input.value.trim()));
+    if(typeof failure==='string'){
+      event.preventDefault();
+      feedback.textContent=t(failure);
+      feedback.hidden=false;
+    }
+  };
+  dialog.showModal();
 }
+
 function insert(before,after=''){
   body.setRangeText(before+body.value.slice(body.selectionStart,body.selectionEnd)+after,body.selectionStart,body.selectionEnd,'end');
   markDirty();body.focus();renderPreview();
 }
+
+function insertLink(){
+  const start=body.selectionStart,end=body.selectionEnd;
+  const selection=body.value.slice(start,end).trim().replace(/\s+/g,' ');
+  const url=linkAddress(selection);
+  promptFields('Link',[['Label',120,url?'':selection],['Address or number',500,url?selection:'']],(label,address)=>{
+    const target=linkAddress(address);
+    if(!target)return 'Use a website, email or phone link.';
+    const name=label.replace(/[\[\]]/g,'')||address.replace(/[\[\]]/g,'')||target;
+    const value=target.replaceAll('(','%28').replaceAll(')','%29');
+    body.setRangeText('['+name+']('+value+')',start,end,'end');
+    markDirty();
+    renderPreview();
+    message('Link added to the note.');
+    requestAnimationFrame(()=>{if(!dialog.open&&editing)body.focus();});
+  });
+}
+
 for(const button of document.querySelectorAll('[data-format]')){
   button.onclick=()=>{
-    if(button.dataset.format!=='link'){insert(...formats[button.dataset.format]);return;}
-    promptFields('Link',[['Label',120],['Address or number',500]],(label,address)=>{
-      const candidate=/^\+?[0-9 ().-]{3,30}$/.test(address)?'tel:'+address.replace(/[\s()]/g,''):
-        address.includes('@')&&!address.includes(':')?'mailto:'+address:address;
-      if(!safeLink(candidate)){message('Use a website, email or phone link.');return;}
-      insert('['+(label||address).replace(/[\[\]]/g,'')+']('+candidate+')');
-    });
+    if(button.dataset.format==='link')insertLink();
+    else insert(...formats[button.dataset.format]);
   };
 }
 async function upload(file,mime=file?.type,name=file?.name){

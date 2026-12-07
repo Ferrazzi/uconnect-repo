@@ -160,7 +160,8 @@
   <form method="dialog" id="entry-form">
     <h2 id="entry-title"></h2>
     <div id="entry-fields"></div>
-    <div class="dialog-actions"><button value="cancel" class="secondary" formnovalidate data-t>Cancel</button><button value="ok" class="primary" data-t>OK</button></div>
+    <p id="entry-error" role="status" hidden></p>
+    <div class="dialog-actions"><button type="submit" value="ok" class="primary" data-t>OK</button><button type="submit" value="cancel" class="secondary" formnovalidate data-t>Cancel</button></div>
   </form>
 </dialog>
 </body>
