@@ -70,7 +70,13 @@
   .folder-control{display:flex;align-items:center;gap:.5rem;margin:.28rem 0 .65rem}
   .folder-control input{flex:1;margin:0}
   .folder-control button{flex:none}
-  .umbrel-link{display:inline-block;color:#d8c8ff;font-weight:650;margin:.6rem 0}
+  .destination{border:1px solid #443163;border-radius:12px;padding:.7rem;margin:0 0 .7rem}
+  .destination legend{font-weight:650;padding:0 .35rem}
+  .disk-link{display:inline-flex;align-items:center;background:#392951;color:white;border-radius:9px;
+    padding:.5rem .7rem;min-height:2.4rem;font-weight:650;text-decoration:none}
+  .disk-link:focus-visible{outline:2px solid #d8c8ff;outline-offset:3px}
+  .destination .folder-control{margin-bottom:0}
+  #disk-instructions{margin:.65rem 0;padding:.65rem;border-radius:9px;background:#2c1c49}
   .folder-list{display:grid;gap:.3rem;max-height:42dvh;overflow:auto;margin:.7rem 0}
   .folder-entry{text-align:left}
   .folder-path{overflow-wrap:anywhere}
@@ -134,14 +140,29 @@
   </nav>
   <p id="settings-notice" role="status" hidden></p>
   <form id="settings-form" hidden>
-    <label for="download_subfolder" data-i18n>Download subfolder</label>
-    <div class="folder-control"><input id="download_subfolder" maxlength="250" placeholder="Example Movies/Downloads" data-i18n-placeholder>
-      <button class="secondary" id="browse-downloads" type="button" data-i18n>Browse</button></div>
-    <label for="temporary_subfolder" data-i18n>Temporary torrent subfolder</label>
-    <div class="folder-control"><input id="temporary_subfolder" maxlength="250" placeholder="Example Incomplete" data-i18n-placeholder>
-      <button class="secondary" id="browse-temporary" type="button" data-i18n>Browse</button></div>
-    <p data-i18n>Browse or type a relative path inside the folder granted in Umbrel. Leave it blank to use that folder. Changes apply to new downloads.</p>
-    <a class="umbrel-link" id="umbrel-folders" target="_blank" rel="noopener" data-i18n>Change drive or main folder in Umbrel ↗</a>
+    <p data-i18n>Browse drives opens Umbrel, where you can choose the internal drive, a connected USB drive or a mounted network share.</p>
+    <fieldset class="destination">
+      <legend data-i18n>Download folder</legend>
+      <div class="bar">
+        <label for="download_subfolder" data-i18n>Download subfolder</label>
+        <a id="browse-downloads" class="disk-link" target="_blank" rel="noopener"
+           data-storage-slot="Download destination" aria-describedby="disk-instructions" data-i18n>Browse drives ↗</a>
+      </div>
+      <div class="folder-control"><input id="download_subfolder" maxlength="250" placeholder="Example Movies/Downloads" data-i18n-placeholder>
+        <button class="secondary" id="subfolder-downloads" type="button" data-i18n>Browse subfolders</button></div>
+    </fieldset>
+    <fieldset class="destination">
+      <legend data-i18n>Temporary torrent folder</legend>
+      <div class="bar">
+        <label for="temporary_subfolder" data-i18n>Temporary torrent subfolder</label>
+        <a id="browse-temporary" class="disk-link" target="_blank" rel="noopener"
+           data-storage-slot="Temporary torrent folder" aria-describedby="disk-instructions" data-i18n>Browse drives ↗</a>
+      </div>
+      <div class="folder-control"><input id="temporary_subfolder" maxlength="250" placeholder="Example Incomplete" data-i18n-placeholder>
+        <button class="secondary" id="subfolder-temporary" type="button" data-i18n>Browse subfolders</button></div>
+    </fieldset>
+    <p id="disk-instructions" role="status" hidden></p>
+    <p data-i18n>Type or browse a subfolder inside the selected drive folder. Leave the field empty to use the exact folder selected in Umbrel.</p>
     <div class="fields">
       <label><span data-i18n>Torrent download limit (kB/s)</span><input id="download_limit" type="number" min="0" max="1000000" required></label>
       <label><span data-i18n>Torrent upload limit (kB/s)</span><input id="upload_limit" type="number" min="0" max="1000000" required></label>
@@ -232,7 +253,15 @@ const folderParent=document.getElementById('folder-parent'), folderStatus=docume
 let folderRequest=0;
 const umbrelSettings=new URL('/?dialog=app-settings&app=uconnect-downloads&view=storage',location.origin);
 umbrelSettings.port='';
-document.getElementById('umbrel-folders').href=umbrelSettings.href;
+const diskInstructions=document.getElementById('disk-instructions');
+for(const link of document.querySelectorAll('[data-storage-slot]')){
+  link.href=umbrelSettings.href;
+  link.onclick=()=>{
+    diskInstructions.textContent=t('In Umbrel, open Access to your folders and select “{slot}”. Choose a drive and folder, save, then return here.')
+      .replace('{slot}',link.dataset.storageSlot);
+    diskInstructions.hidden=false;
+  };
+}
 const folders=['download_subfolder','temporary_subfolder'];
 const numbers=['download_limit','upload_limit','active_torrents','seed_ratio'];
 async function api(path,body) {
@@ -395,8 +424,8 @@ async function loadFolder(kind,field,path,offset){
     folderParent.onclick=()=>loadFolder(kind,field,'',0);
   }
 }
-document.getElementById('browse-downloads').onclick=()=>chooseFolder('downloads',document.getElementById('download_subfolder'));
-document.getElementById('browse-temporary').onclick=()=>chooseFolder('temporary',document.getElementById('temporary_subfolder'));
+document.getElementById('subfolder-downloads').onclick=()=>chooseFolder('downloads',document.getElementById('download_subfolder'));
+document.getElementById('subfolder-temporary').onclick=()=>chooseFolder('temporary',document.getElementById('temporary_subfolder'));
 document.getElementById('folder-close').onclick=()=>folderDialog.close();
 folderDialog.onclose=()=>{folderRequest++;folderList.replaceChildren()};
 transferTab.onclick=()=>openSettingsSection('downloads');

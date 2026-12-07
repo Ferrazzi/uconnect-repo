@@ -15,7 +15,7 @@ Android e il pannello web mostrano la stessa coda, con avanzamento, velocità di
 
 In **Impostazioni → Accesso** puoi attivare il login aggiuntivo e scegliere l’utente e la password di UConnect Download. Con l’opzione disattivata si entra con la sessione Umbrel, che deve restare attiva nelle impostazioni dell’app sul NAS. Il login aggiuntivo vale anche per Android. Se cambi utente o password, gli altri dispositivi devono accedere nuovamente.
 
-In **Impostazioni → Trasferimenti** ogni destinazione ha un campo per scrivere il percorso e un pulsante **Sfoglia**. Il selettore web esplora la cartella già concessa a UConnect. Usa **Cambia disco o cartella principale in Umbrel** per autorizzare un disco USB o una condivisione di rete. Da Android 0.1.5 puoi scegliere questi volumi direttamente nel selettore.
+In **Impostazioni → Trasferimenti**, usa **Sfoglia dischi** dalla destinazione che vuoi cambiare. Umbrel apre l’archiviazione di UConnect Download in una nuova scheda. In **Accesso cartelle**, scegli **Download destination** o **Temporary torrent folder**, quindi seleziona il disco interno, un disco USB o una condivisione di rete montata e salva. Su UConnect puoi anche digitare un percorso relativo o usare **Sfoglia sottocartelle** all’interno della cartella concessa. Lascia vuoto il campo per usare la cartella esatta scelta in Umbrel. Da Android 0.1.5 puoi scegliere i volumi direttamente nel selettore.
 
 Il pannello web parte in inglese. In **Settings → Language** scegli **English** o **Italiano**. La lingua viene salvata sul server e vale anche per la schermata di accesso.
 

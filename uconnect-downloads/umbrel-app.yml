@@ -2,7 +2,7 @@ manifestVersion: 1
 id: uconnect-downloads
 name: UConnect Download
 icon: https://raw.githubusercontent.com/Ferrazzi/uconnect-repo/main/uconnect-downloads/hooks/icon.png
-version: "0.3.4"
+version: "0.3.5"
 tagline: Manage links, torrents and magnets on your server
 description: >-
   Manage HTTP and HTTPS links, BitTorrent files and magnet links from a shared
@@ -16,7 +16,7 @@ website: https://github.com/Ferrazzi/uconnect-repo
 repo: https://github.com/Ferrazzi/uconnect-repo
 support: https://github.com/Ferrazzi/uconnect-repo/issues
 gallery: []
-releaseNotes: English and Italian web interface with a persistent language setting. Includes folder browsing and the in-place update startup fix.
+releaseNotes: Open Umbrel's disk chooser directly from each download destination, with separate browsing for subfolders.
 storage:
   dataRoot: data
 folderAccess:

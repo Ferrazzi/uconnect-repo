@@ -30,12 +30,16 @@ const italian = {
   'Language saved.': 'Lingua salvata.',
   'Download subfolder': 'Sottocartella dei download',
   'Example Movies/Downloads': 'Esempio Film/Download',
-  'Browse': 'Sfoglia',
+  'Browse drives ↗': 'Sfoglia dischi ↗',
+  'Browse subfolders': 'Sfoglia sottocartelle',
   'Temporary torrent subfolder': 'Sottocartella temporanea dei torrent',
   'Example Incomplete': 'Esempio Parziali',
-  'Browse or type a relative path inside the folder granted in Umbrel. Leave it blank to use that folder. Changes apply to new downloads.':
-    'Sfoglia o scrivi il percorso relativo dentro la cartella concessa da Umbrel. Lascia vuoto per usare quella cartella. Le nuove sottocartelle valgono per i prossimi download.',
-  'Change drive or main folder in Umbrel ↗': 'Cambia disco o cartella principale in Umbrel ↗',
+  'Browse drives opens Umbrel, where you can choose the internal drive, a connected USB drive or a mounted network share.':
+    'Sfoglia dischi apre Umbrel, dove puoi scegliere il disco interno, un disco USB collegato o una condivisione di rete montata.',
+  'In Umbrel, open Access to your folders and select “{slot}”. Choose a drive and folder, save, then return here.':
+    'In Umbrel, apri Accesso cartelle e seleziona «{slot}». Scegli il disco e la cartella, salva e torna qui.',
+  'Type or browse a subfolder inside the selected drive folder. Leave the field empty to use the exact folder selected in Umbrel.':
+    'Scrivi o sfoglia una sottocartella della cartella scelta sul disco. Lascia vuoto il campo per usare esattamente la cartella selezionata in Umbrel.',
   'Torrent download limit (kB/s)': 'Limite download torrent (kB/s)',
   'Torrent upload limit (kB/s)': 'Limite upload torrent (kB/s)',
   'Simultaneous torrent downloads': 'Download torrent simultanei',
