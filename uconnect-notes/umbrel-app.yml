@@ -1,7 +1,7 @@
 manifestVersion: 1
 id: uconnect-notes
 name: UConnect Note
-version: "0.2.0"
+version: "0.2.1"
 tagline: Write and sync notes across Umbrel and Android
 description: >-
   Write notes with photos, audio, links and contact cards. Organize them with groups

@@ -128,7 +128,7 @@ async function load(interactive=false){
     connectionStatus('online');
     lastSync=new Date();
     showLastSync();
-    $('new').disabled=false;
+    $('new').disabled=saving;
     if(interactive||status.dataset.error==='true')message('');
   }catch(error){
     connectionStatus('offline');
@@ -358,13 +358,19 @@ function snapshot(){
     pinned:$('pin').checked,modified:Date.now()};
 }
 
+function setSaving(value){
+  saving=value;
+  $('new').disabled=value||!workspace;
+  for(const button of notebook.querySelectorAll('.nav-button,.note-row,.task-row button'))button.disabled=value;
+}
+
 function saveRecord(note,base=''){
   return request('/api/notes',{workspace,base,revision:randomHex(32),note});
 }
 
 async function save(change={}){
   if(!draft||saving||recorder||recordingPending||uploading)return;
-  saving=true;generation++;
+  setSaving(true);generation++;
   const note={...snapshot(),...change};
   const controls=[...form.querySelectorAll('button:not(:disabled), input:not(:disabled), textarea:not(:disabled)')];
   for(const control of controls)control.disabled=true;
@@ -392,7 +398,7 @@ async function save(change={}){
   }catch(error){message(error.message,true);}
   finally{
     for(const control of controls)control.disabled=false;
-    saving=false;
+    setSaving(false);
   }
 }
 
@@ -401,7 +407,7 @@ async function toggleTask(entry,task,mark,reader=false){
     mark.checked=task.done;
     return;
   }
-  saving=true;generation++;
+  setSaving(true);generation++;
   mark.disabled=true;
   try{
     const original=entry.note.body;
@@ -419,12 +425,12 @@ async function toggleTask(entry,task,mark,reader=false){
     }
     mark.checked=task.done;
     message(error.error==='conflict'?'The task changed on another device. Check the latest version and try again.':error.message,true);
-  }finally{mark.disabled=false;saving=false;}
+  }finally{mark.disabled=false;setSaving(false);}
 }
 
 async function addTask(label){
   if(!label||saving)return;
-  saving=true;generation++;
+  setSaving(true);generation++;
   try{
     const record=await saveRecord({...blank(),title:label,body:'- [ ] '+label,modified:Date.now()});
     notes.set(record.note.id,record);
@@ -433,7 +439,7 @@ async function addTask(label){
     open(record,false,false);
     message('Saved.');
   }catch(error){message(error.message,true);}
-  finally{saving=false;}
+  finally{setSaving(false);}
 }
 
 function safeLink(value){
