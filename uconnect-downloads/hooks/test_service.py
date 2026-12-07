@@ -12,6 +12,21 @@ import service
 
 
 class QueueTests(unittest.TestCase):
+    def test_folder_picker_lists_directories_inside_each_mount(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = pathlib.Path(work)
+            (root / "downloads" / "Film" / "Familia").mkdir(parents=True)
+            (root / "downloads" / ".hidden").mkdir()
+            (root / "downloads" / "file.txt").write_text("fixture")
+            queue = service.Queue(root / "state.db", root / "downloads", start=False)
+            (queue.temporary_root / "Cache").mkdir()
+            self.assertEqual(queue.folder_choices("downloads", "", 0)["folders"], [{"name": "Film", "path": "Film"}])
+            self.assertEqual(queue.folder_choices("downloads", "Film", 0)["folders"],
+                             [{"name": "Familia", "path": "Film/Familia"}])
+            self.assertEqual(queue.folder_choices("temporary", "", 0)["folders"], [{"name": "Cache", "path": "Cache"}])
+            with self.assertRaisesRegex(service.DownloadError, "invalid_folder"):
+                queue.folder_choices("downloads", "Film/../", 0)
+
     def test_folder_changes_apply_to_new_jobs_and_survive_restart(self):
         with tempfile.TemporaryDirectory() as work:
             root = pathlib.Path(work)

@@ -32,10 +32,16 @@ SSL_CONTEXT = ssl.create_default_context()
 DEFAULT_SETTINGS = {"download_subfolder": "", "temporary_subfolder": "", "download_limit": 0,
                     "upload_limit": 0, "active_torrents": 4, "seed_ratio": 1.0, "revision": 0}
 FILE_PAGE_SIZE = 80
+FOLDER_PAGE_SIZE = 100
 
 
 class DownloadError(Exception):
     pass
+
+
+def folder_component(part):
+    return (bool(part) and part == part.strip() and not part.startswith(".") and part.isprintable()
+            and len(part.encode("utf-8")) <= 255 and not any(c in part for c in '\\:'))
 
 
 def subfolder(root, user_path):
@@ -45,8 +51,7 @@ def subfolder(root, user_path):
         return root
     result = root
     for part in user_path.split("/"):
-        if (not part or part != part.strip() or part.startswith(".") or len(part.encode("utf-8")) > 255
-                or any(c in part for c in '\\:') or any(ord(c) < 32 for c in part)):
+        if not folder_component(part):
             raise DownloadError("invalid_folder")
         result = result / part
         if result.is_symlink() or not result.is_dir():
@@ -219,6 +224,20 @@ class Queue:
         if row is None:
             raise DownloadError("job_not_found")
         return {"metadata_ready": True, "files": [{**dict(row), "wanted": True}]}
+
+    def folder_choices(self, kind, path, offset):
+        mounts = {"downloads": self.root, "temporary": self.temporary_root}
+        if kind not in mounts or offset < 0:
+            raise DownloadError("invalid_request")
+        current = subfolder(mounts[kind], path)
+        with os.scandir(current) as listing:
+            names = sorted((entry.name for entry in listing
+                            if entry.is_dir(follow_symlinks=False) and folder_component(entry.name)
+                            and len(f"{path}/{entry.name}".lstrip("/")) <= 250), key=str.casefold)
+        return {"path": path, "parent": path.rpartition("/")[0], "writable": os.access(current, os.W_OK | os.X_OK),
+                "folders": [{"name": name, "path": f"{path}/{name}".lstrip("/")}
+                            for name in names[offset:offset + FOLDER_PAGE_SIZE]],
+                "next_offset": offset + FOLDER_PAGE_SIZE if offset + FOLDER_PAGE_SIZE < len(names) else None}
 
     def add(self, url):
         parsed = clean_url(url)
@@ -441,6 +460,13 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if url.path == "/api/settings":
                 self.output(200, self.server.queue.settings())
+                return
+            if url.path == "/api/folders":
+                query = urllib.parse.parse_qs(url.query)
+                kind = query.get("kind", [""])[0]
+                path = query.get("path", [""])[0]
+                offset = int(query.get("offset", ["0"])[0])
+                self.output(200, self.server.queue.folder_choices(kind, path, offset))
                 return
             detail = re.fullmatch(r"/api/jobs/([a-f0-9]{32}|t-[a-f0-9]{40})/files", url.path)
             if detail:

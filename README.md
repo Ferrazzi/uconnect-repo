@@ -15,6 +15,8 @@ Android e il pannello web mostrano la stessa coda, con avanzamento, velocità di
 
 In **Impostazioni → Accesso** puoi attivare il login aggiuntivo e scegliere l’utente e la password di UConnect Download. Con l’opzione disattivata si entra con la sessione Umbrel, che deve restare attiva nelle impostazioni dell’app sul NAS. Il login aggiuntivo vale anche per Android. Se cambi utente o password, gli altri dispositivi devono accedere nuovamente.
 
+In **Impostazioni → Trasferimenti** ogni destinazione ha un campo per scrivere il percorso e un pulsante **Sfoglia**. Il selettore web esplora la cartella già concessa a UConnect. Usa **Cambia disco o cartella principale in Umbrel** per autorizzare un disco USB o una condivisione di rete. Da Android 0.1.5 puoi scegliere questi volumi direttamente nel selettore.
+
 - **Destinazione e spazio temporaneo**. Le impostazioni del pannello permettono di indicare sottocartelle relative già esistenti nelle due cartelle concesse da Umbrel. In Android 0.1.3 o successivo, il proprietario può selezionare anche le cartelle principali. I nuovi torrent usano uno spazio temporaneo distinto per hash. Transmission sposta i file completati nella destinazione finale. Cambiare sottocartella vale per i prossimi trasferimenti.
 - **Limiti torrent**. Puoi regolare banda in download e upload, download simultanei e rapporto di seeding. Usa 0 come limite di velocità per lasciare la banda libera. Un rapporto di 1 equivale a condividere la dimensione scaricata. Il seeding si ferma dopo 30 minuti di inattività.
 - **File del download**. Il dettaglio mostra avanzamento e dimensione per file. Per un magnet, compare l’elenco quando Transmission riceve i metadati.
