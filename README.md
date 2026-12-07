@@ -8,7 +8,9 @@ Questo repository è lo **store comunitario Umbrel** di UConnect. Contiene UConn
 2. Nel pannello apri **Impostazioni → Archiviazione → Sfoglia dischi in Umbrel**. In **Accesso cartelle**, scegli **Notes folder** e salva. Il taccuino e gli allegati vengono conservati nella sottocartella `UConnect Notes` della destinazione. Ogni cartella concessa identifica un taccuino. Per spostare un taccuino già utilizzato, copia prima la sua cartella `UConnect Notes` nella nuova destinazione.
 3. Su Android 0.2.0 apri **Note**, oppure **Impostazioni → Sincronizzazione note**. Scegli la modalità automatica, su reti senza limiti o manuale. Le modifiche salvate offline sono inviate quando Android può raggiungere Umbrel. Se il sistema termina forzatamente UConnect, riaprilo una volta per riattivare i lavori in background.
 
-La vista desktop mostra navigazione, elenco e nota in tre pannelli. **Attività** raccoglie le checklist delle note e permette di aggiungere, filtrare e spuntare le voci. Le impostazioni del browser includono lingua, tema, densità e frequenza di aggiornamento.
+La vista desktop mostra navigazione, elenco e nota in tre pannelli. Le impostazioni del browser includono lingua, tema, densità e frequenza di aggiornamento.
+
+Da **Attività → Nuova lista** puoi creare e sincronizzare to-do list autonome. Le checklist già salvate sono trasferite in liste e convertite in punti elenco nelle note. Le vecchie note create come singola attività vengono spostate nel cestino. Tocca una foto per vederla a schermo intero e salvare l’immagine. Inserisci le foto nel corpo della nota e usa **Esporta PDF** per aprire il dialogo di stampa e scegliere **Salva come PDF**.
 
 L’editor supporta formattazione, checklist, foto, audio, link, schede contatto, taccuini, tag, note fissate e cestino. Dal browser puoi importare audio anche su HTTP. La registrazione dal microfono richiede il permesso del browser e HTTPS. L’app Android registra direttamente sul telefono. Il primo avvio importa eventuali revisioni di testo UConnect già presenti nella cartella concessa.
 

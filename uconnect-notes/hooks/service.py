@@ -18,6 +18,7 @@ ROOT = pathlib.Path(__file__).parent
 ID = re.compile(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}")
 HASH = re.compile(r"[a-f0-9]{64}")
 LEGACY = re.compile(r"ucnote-v1-([a-f0-9-]{36})-([a-f0-9]{64})\.json")
+CHECK_ITEM = re.compile(r"^- \[[ xX]\] ([^\r\n]+)(?=\r?$)", re.MULTILINE)
 MAX_NOTE = 512 * 1024
 MAX_MEDIA = 16 * 1024 * 1024
 PAGE = 16
@@ -119,9 +120,10 @@ class Notebook:
         self.source = pathlib.Path(folder)
         self.data = self.source / "UConnect Notes"
         self.notes = self.data / "notes"
+        self.tasks = self.data / "tasks"
         self.media = self.data / "attachments"
         self.lock = threading.RLock()
-        for path in (self.data, self.notes, self.media):
+        for path in (self.data, self.notes, self.tasks, self.media):
             path.mkdir(exist_ok=True)
             if path.is_symlink() or not path.is_dir():
                 raise OSError("Notebook path is not a directory")
@@ -133,6 +135,32 @@ class Notebook:
             self.workspace = json.loads(marker.read_text(encoding="utf-8"))["id"]
             if not ID.fullmatch(self.workspace):
                 raise OSError("Invalid notebook identifier")
+            self.migrate_checklists()
+
+    def migrate_checklists(self):
+        for path in self.notes.glob("*.json"):
+            if not ID.fullmatch(path.stem):
+                continue
+            current = self.record(path.stem)
+            note = current["note"]
+            if note["deleted"]:
+                continue
+            checks = [line for line in note["body"].splitlines() if CHECK_ITEM.fullmatch(line)]
+            if not checks:
+                continue
+            identity = str(uuid.uuid5(uuid.UUID(self.workspace), "legacy-checklist:" + path.stem))
+            if not self.record(identity, tasks=True):
+                task_list = clean_note({"id": identity, "title": note["title"], "modified": note["modified"],
+                                        "group": note["group"], "body": "\n".join(checks)})
+                store_json(self.tasks / (identity + ".json"),
+                           {"note": task_list, "revision": hashlib.sha256(identity.encode()).hexdigest()})
+            if (len(checks) == 1 and note["body"].strip() == checks[0] and checks[0][6:] == note["title"]
+                    and not any(note[key] for key in ("group", "tags", "contacts", "media", "pinned"))):
+                revised = {**note, "deleted": True}
+            else:
+                revised = {**note, "body": CHECK_ITEM.sub(r"- \1", note["body"])}
+            revision = hashlib.sha256((current["revision"] + ":separate-checklist").encode()).hexdigest()
+            store_json(path, {"note": revised, "revision": revision})
 
     def import_legacy(self):
         latest = {}
@@ -157,8 +185,8 @@ class Notebook:
             if not path.exists():
                 store_json(path, {"note": note, "revision": revision})
 
-    def record(self, identity):
-        path = self.notes / (identity + ".json")
+    def record(self, identity, tasks=False):
+        path = (self.tasks if tasks else self.notes) / (identity + ".json")
         if not path.exists():
             return None
         if path.is_symlink():
@@ -166,14 +194,17 @@ class Notebook:
         with path.open("rb") as source:
             return json.loads(source.read(MAX_NOTE + 1))
 
-    def records(self, after):
+    def records(self, after, tasks=False):
+        source = self.tasks if tasks else self.notes
         with self.lock:
-            ids = sorted(p.stem for p in self.notes.glob("*.json") if ID.fullmatch(p.stem) and p.stem > after)
-            values = [self.record(identity) for identity in ids[:PAGE]]
+            ids = sorted(p.stem for p in source.glob("*.json") if ID.fullmatch(p.stem) and p.stem > after)
+            values = [self.record(identity, tasks) for identity in ids[:PAGE]]
             return {"workspace": self.workspace, "records": values, "next": ids[PAGE - 1] if len(ids) > PAGE else ""}
 
-    def save(self, data):
+    def save(self, data, tasks=False):
         note = clean_note(data.get("note"))
+        if tasks and (note["contacts"] or note["media"] or any(not CHECK_ITEM.fullmatch(line) for line in note["body"].splitlines())):
+            raise bad()
         revision = data.get("revision")
         base = data.get("base", "")
         if (not isinstance(revision, str) or not HASH.fullmatch(revision) or not isinstance(base, str)
@@ -182,7 +213,7 @@ class Notebook:
         if data.get("workspace") != self.workspace:
             raise APIError(409, "workspace_changed")
         with self.lock:
-            current = self.record(note["id"])
+            current = self.record(note["id"], tasks)
             if current and current["revision"] == revision and current["note"] == note:
                 return current
             if (current["revision"] if current else "") != base or current and current["revision"] == revision:
@@ -195,7 +226,7 @@ class Notebook:
                 if path.stat().st_size != entry["size"] or mime != entry["mime"]:
                     raise APIError(400, "missing_attachment")
             record = {"note": note, "revision": revision}
-            store_json(self.notes / (note["id"] + ".json"), record)
+            store_json((self.tasks if tasks else self.notes) / (note["id"] + ".json"), record)
             if note["purged"] and current and current["note"]["media"]:
                 self.discard_unreferenced(current["note"]["media"])
             return record
@@ -347,7 +378,8 @@ class Handler(BaseHTTPRequestHandler):
             if not post and url.path == "/api/storage":
                 self.send_json(200, {"freeBytes": shutil.disk_usage(book.data).free})
                 return
-            if url.path == "/api/notes":
+            if url.path in ("/api/notes", "/api/tasks"):
+                tasks = url.path == "/api/tasks"
                 if post:
                     if self.headers.get_content_type() != "application/json":
                         raise bad()
@@ -357,12 +389,12 @@ class Handler(BaseHTTPRequestHandler):
                         raise bad() from error
                     if not isinstance(data, dict):
                         raise bad()
-                    self.send_json(200, book.save(data))
+                    self.send_json(200, book.save(data, tasks))
                 else:
                     after = parse_qs(url.query).get("after", [""])[0]
                     if after and not ID.fullmatch(after):
                         raise bad()
-                    self.send_json(200, book.records(after))
+                    self.send_json(200, book.records(after, tasks))
                 return
             raise APIError(404, "not_found")
         except APIError as error:

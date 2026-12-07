@@ -59,11 +59,27 @@
       <h2 id="empty-title" data-t>Choose a note</h2>
       <p id="empty-description" data-t>Select a note to read it, or create one.</p>
     </div>
+    <section id="task-detail" hidden>
+      <div class="detail-bar">
+        <button id="task-back" class="icon-button mobile-back" type="button" data-label="Back to lists" data-icon="back"></button>
+        <div class="detail-actions">
+          <button id="task-rename" class="secondary" type="button" data-t>Rename list</button>
+          <button id="task-delete" class="icon-button danger" type="button" data-label="Delete list" data-icon="trash"></button>
+        </div>
+      </div>
+      <div class="document">
+        <h2 id="task-title"></h2>
+        <p id="task-progress" class="muted"></p>
+        <div id="task-items"></div>
+        <button id="task-add" class="primary" type="button" data-icon="plus"><span data-t>New task</span></button>
+      </div>
+    </section>
     <form id="editor" class="editor" hidden>
       <div class="detail-bar">
         <button id="back" class="icon-button mobile-back" type="button" data-label="Back to notes" data-icon="back"></button>
         <p id="detail-heading"></p>
         <div class="detail-actions">
+          <button id="export-pdf" class="secondary" type="button" data-t>Export PDF</button>
           <button id="edit" type="button" class="secondary" data-icon="edit"><span data-t>Edit</span></button>
           <button id="delete" type="button" class="icon-button danger" data-label="Move to trash" data-icon="trash"></button>
           <button id="restore" type="button" class="primary" data-t>Restore</button>
@@ -90,7 +106,7 @@
             <button type="button" data-format="bold" data-label="Bold"><b>B</b></button>
             <button type="button" data-format="italic" data-label="Italic"><i>I</i></button>
             <button type="button" data-format="heading" data-label="Heading"><b>H</b></button>
-            <button type="button" data-format="check" data-icon="tasks"><span data-t>Checklist</span></button>
+            <button type="button" data-format="bullet" data-icon="tasks"><span data-t>Bullet list</span></button>
             <button type="button" data-format="link" data-icon="link"><span data-t>Link</span></button>
             <button type="button" id="contact" data-icon="person"><span data-t>Contact</span></button>
             <button type="button" id="image" data-icon="image"><span data-t>Image</span></button>
@@ -156,6 +172,18 @@
     </section>
   </div>
 </main>
+<dialog id="photo-viewer" aria-label="Image viewer" data-label="Image viewer">
+  <header class="photo-controls">
+    <button id="photo-close" type="button" class="secondary" data-t>Close</button>
+    <p id="photo-caption"></p>
+    <a id="photo-export" class="primary" data-t>Export image</a>
+  </header>
+  <img id="photo-full" alt="">
+  <footer class="photo-controls">
+    <button id="photo-prev" type="button" class="secondary" data-t>Previous image</button>
+    <button id="photo-next" type="button" class="secondary" data-t>Next image</button>
+  </footer>
+</dialog>
 <dialog id="entry">
   <form method="dialog" id="entry-form">
     <h2 id="entry-title"></h2>

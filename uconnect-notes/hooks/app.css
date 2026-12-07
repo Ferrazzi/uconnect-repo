@@ -177,3 +177,40 @@ dialog::backdrop {background:#140b26a6}
   .topbar {gap:5px}
   .detail-actions {gap:4px}
 }
+
+
+.preview figure,.asset figure{margin:10px 0 14px;break-inside:avoid}
+.photo-open{display:block;width:100%;border:0;background:transparent;padding:0;text-align:left}
+.photo-open img{display:block;width:100%;max-height:68vh;object-fit:contain;object-position:left;border-radius:10px}
+figcaption{font-size:12px;color:var(--muted);margin:4px 0}
+#task-progress{margin-bottom:14px}
+#task-items{margin:8px 0 18px}
+#task-items .task-row{border-bottom:1px solid var(--line);border-radius:0;min-height:44px}
+#task-items button.icon-button{width:36px;flex:none;text-align:center;padding:6px}
+#task-detail .detail-bar{justify-content:space-between}
+#photo-viewer[open]{inset:0;margin:0;width:100vw;height:100dvh;max-width:none;max-height:none;box-sizing:border-box;
+  padding:12px;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:8px;background:#100b19;color:white;border:0;border-radius:0}
+#photo-viewer img{width:100%;height:100%;object-fit:contain;min-height:0}
+.photo-controls{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+#photo-caption{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:auto}
+#photo-viewer .secondary{color:white;background:#2c223a;border-color:#554363}
+@media print{
+  @page{size:A4;margin:16mm}
+  :root{color-scheme:light;--surface:#fff;--ink:#221a31;--muted:#51475f;--accent-ink:#5427a5;--line:#ded5e9;--field:#fff;--selection:#f2ecfa}
+  body{height:auto;display:block;background:white;color:var(--ink)}
+  .topbar,.notice,.sidebar,.browse,.detail-bar,.settings,dialog,#editor-fields,#task-detail{display:none!important}
+  .notebook,.detail{display:block!important;min-height:0;overflow:visible;height:auto;background:white}
+  .document{max-width:none;padding:0}
+  .document h2{break-after:avoid}
+  .document-meta{margin:0 0 3mm}
+  .photo-open img{max-height:156mm;width:auto;max-width:100%}
+  .asset{break-inside:avoid}
+  .asset audio,.asset button:not(.photo-open){display:none}
+  .cards{display:block}
+  .preview{font-size:11pt}
+}
+
+.note-with-image{position:relative}
+.note-with-image .note-row{padding-right:60px}
+.thumbnail-open{position:absolute;inset:50% 8px auto auto;transform:translateY(-50%);margin:0;padding:0;border:0;background:transparent}
+.thumbnail-open img{display:block;width:44px;height:44px;object-fit:cover;border-radius:8px}

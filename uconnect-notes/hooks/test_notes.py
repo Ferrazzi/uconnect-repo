@@ -64,6 +64,20 @@ class NotebookTests(unittest.TestCase):
             self.assertTrue(deleted["note"]["purged"])
             self.assertFalse((book.media / identity).exists())
 
+    def test_checklists_migrate_to_an_independent_collection(self):
+        with tempfile.TemporaryDirectory() as work:
+            initial = Notebook(work)
+            sample = {**note(), "body": "Cura del viaggio\r\n- [x] Treno\r\n- [ ] Hotel"}
+            initial.save({"workspace": initial.workspace, "base": "", "revision": "1"*64, "note": sample})
+            task = {**note(), "title": "Solo attività", "body": "- [ ] Solo attività", "group": "", "tags": [], "contacts": []}
+            initial.save({"workspace": initial.workspace, "base": "", "revision": "2"*64, "note": task})
+            migrated = Notebook(work)
+            self.assertEqual(migrated.record(sample["id"])["note"]["body"], "Cura del viaggio\r\n- Treno\r\n- Hotel")
+            self.assertTrue(migrated.record(task["id"])["note"]["deleted"])
+            lists = migrated.records("", tasks=True)["records"]
+            self.assertEqual({row["note"]["body"] for row in lists}, {"- [x] Treno\n- [ ] Hotel", "- [ ] Solo attività"})
+            self.assertEqual(Notebook(work).records("", tasks=True)["records"], lists)
+
     def test_http_media_and_client_header(self):
         with tempfile.TemporaryDirectory() as work:
             server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)

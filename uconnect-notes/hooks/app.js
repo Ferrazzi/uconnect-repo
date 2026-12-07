@@ -4,14 +4,14 @@ let language=localStorage.getItem('notes-language')||(navigator.language.startsW
 const t=value=>language==='it'?(tr[value]||value):value;
 const texts=Array.from(document.querySelectorAll('[data-t]'),node=>[node,node.textContent]);
 const placeholders=Array.from(document.querySelectorAll('[data-placeholder]'),node=>[node,node.placeholder]);
-const formats={bold:['**','**'],italic:['*','*'],heading:['\n# ',''],check:['\n- [ ] ','']};
+const formats={bold:['**','**'],italic:['*','*'],heading:['\n# ',''],bullet:['\n- ','']};
 const names={invalid_note:'The note could not be saved. Check the title, content and attachments.',
   invalid_attachment:'This file is unsupported or exceeds 16 MB.',invalid_size:'This file is unsupported or exceeds 16 MB.'};
 const form=$('editor'), body=$('body'), status=$('status'), dialog=$('entry'), notebook=$('notebook');
-const notes=new Map(), narrow=matchMedia('(max-width:710px)'), darkSystem=matchMedia('(prefers-color-scheme:dark)');
+const notes=new Map(), taskLists=new Map(), narrow=matchMedia('(max-width:710px)'), darkSystem=matchMedia('(prefers-color-scheme:dark)');
 let workspace='', current=null, draft=null, dirty=false, editing=false, initial=true;
 let saving=false, loading=false, recorder=null, recordingPending=false, uploading=false, generation=0;
-let view='all', filter='', connection='connecting', lastSync=null, refreshTimer, noticeTimer, settingsSection='storage';
+let selectedList=null,view='all', filter='', connection='connecting', lastSync=null, refreshTimer, noticeTimer, settingsSection='storage';
 const storage=new URL('/?dialog=app-settings&app=uconnect-notes&view=storage',location.origin);
 storage.port='';
 $('storage').href=storage.href;
@@ -115,7 +115,18 @@ async function load(interactive=false){
       for(const row of data.records)replacement.set(row.note.id,row);
       next=data.next;
     }while(next);
+    let taskCursor='';
+    const taskReplacement=new Map();
+    do{
+      const data=await request('/api/tasks?after='+encodeURIComponent(taskCursor));
+      if(data.workspace!==identity)throw new Error('The notebook is unavailable. Check its folder in Umbrel and try again.');
+      for(const row of data.records)taskReplacement.set(row.note.id,row);
+      taskCursor=data.next;
+    }while(taskCursor);
     if(version!==generation||workspace&&workspace!==identity&&(editing||dirty))return;
+    const taskChange=taskLists.size!==taskReplacement.size||[...taskReplacement].some(([id,entry])=>taskLists.get(id)?.revision!==entry.revision);
+    taskLists.clear();
+    for(const [id,entry] of taskReplacement)taskLists.set(id,entry);
     workspace=identity;
     const updated=current?replacement.get(current.note.id):null;
     const changed=notes.size!==replacement.size||[...replacement].some(([id,entry])=>notes.get(id)?.revision!==entry.revision);
@@ -123,7 +134,7 @@ async function load(interactive=false){
     for(const [id,entry] of replacement)notes.set(id,entry);
     if(!editing&&current&&current.revision!==updated?.revision)open(updated?.note.purged||updated?.note.deleted!==(view==='trash')?null:updated,false,false);
     else if(initial&&!narrow.matches&&!draft)open([...notes.values()].filter(({note})=>!note.deleted&&!note.purged).sort(byRecent)[0],false,false);
-    else if(initial||changed)renderList();
+    else if(initial||changed||taskChange)renderList();
     initial=false;
     connectionStatus('online');
     lastSync=new Date();
@@ -176,8 +187,7 @@ function renderList(){
   const binned=entries.length-live.length;
   const pinned=live.filter(({note})=>note.pinned);
   const groups=new Map(), tags=new Map();
-  const taskNotes=live.map(entry=>({entry,tasks:checklist(entry.note.body)})).filter(({tasks})=>tasks.length);
-  const totalTasks=taskNotes.reduce((total,row)=>total+row.tasks.length,0);
+  const totalTasks=[...taskLists.values()].filter(({note})=>!note.deleted).length;
   for(const {note} of live){
     tally(groups,note.group);
     for(const tag of note.tags)tally(tags,tag);
@@ -197,21 +207,15 @@ function renderList(){
     all:'All notes',pinned:'Pinned',tasks:'Tasks',trash:'Trash'
   }[view]);
   const taskView=view==='tasks';
-  $('new').lastElementChild.textContent=t(taskView?'New task':'New note');
+  $('new').lastElementChild.textContent=t(taskView?'New list':'New note');
   $('query').placeholder=t(taskView?'Search tasks':'Search notes');
   $('query').setAttribute('aria-label',$('query').placeholder);
   $('task-control').hidden=!taskView;
   $('sort-control').hidden=taskView;
   const query=$('query').value.trim().toLocaleLowerCase(language);
   const matches=(value)=>value.toLocaleLowerCase(language).includes(query);
-  if(taskView){
-    renderTasks(taskNotes,matches);
-    if(!draft){
-      $('empty-title').textContent=t('Tasks');
-      $('empty-description').textContent=t('Select a task to open its note.');
-    }
-    return;
-  }
+  if(taskView){renderTaskLists(matches);return;}
+  $('task-detail').hidden=true;
   if(!draft){
     $('empty-title').textContent=t('Choose a note');
     $('empty-description').textContent=t(view==='trash'?'Select a note to read it.':'Select a note to read it, or create one.');
@@ -254,48 +258,119 @@ function noteRow(entry){
     const text=element('span',excerpt);text.className='note-excerpt';copy.append(text);
   }
   button.append(copy);
-  const photo=note.media.find(asset=>asset.mime.startsWith('image/'));
-  if(photo){
-    const image=element('img');image.src='/api/attachments/'+photo.id;image.alt='';image.loading='lazy';
-    button.append(image);
-  }
   button.onclick=()=>{if(canLeave())open(entry);};
-  return button;
+  if(!photo)return button;
+  const wrapper=element('div');wrapper.className='note-with-image';
+  const thumbnail=element('button');
+  thumbnail.type='button';thumbnail.className='thumbnail-open';
+  thumbnail.setAttribute('aria-label',t('Open image')+' '+photo.name);
+  const image=element('img');image.src='/api/attachments/'+photo.id;image.alt='';image.loading='lazy';
+  thumbnail.append(image);
+  thumbnail.onclick=()=>openGallery(note.media,photo);
+  wrapper.append(button,thumbnail);
+  return wrapper;
 }
 
-function renderTasks(taskNotes,matches){
-  let count=0, completed=0, matched=0;
-  const mode=$('task-filter').value;
-  for(const {entry,tasks} of taskNotes.sort((a,b)=>byRecent(a.entry,b.entry))){
-    const name=entry.note.title||t('Untitled');
-    const matching=tasks.filter(task=>matches(name+' '+entry.note.group+' '+task.label));
-    const visible=matching.filter(task=>mode==='all'||task.done===(mode==='done'));
-    matched+=matching.length;
-    completed+=matching.filter(task=>task.done).length;
-    if(!visible.length)continue;
-    count+=visible.length;
-    const group=element('section');
-    group.className='task-group';
-    group.append(element('h3',[entry.note.group,name].filter(Boolean).join(' · ')));
-    for(const task of visible){
-      const row=element('div');
-      row.className='task-row';row.dataset.done=String(task.done);
-      const mark=element('input');
-      mark.type='checkbox';mark.checked=task.done;
-      mark.setAttribute('aria-label',task.label);
-      mark.onchange=()=>toggleTask(entry,task,mark);
-      const button=element('button',task.label);
-      button.type='button';
-      if(draft?.id===entry.note.id)button.setAttribute('aria-current','true');
-      button.onclick=()=>{if(canLeave())open(entry);};
-      row.append(mark,button);
-      group.append(row);
-    }
-    $('list').append(group);
+function renderTaskLists(matches){
+  const entries=[...taskLists.values()].filter(({note})=>!note.deleted)
+    .filter(({note})=>matches(note.title+' '+note.body)).sort(byRecent);
+  $('browse-title').textContent=t('Task lists');
+  $('browse-count').textContent=countLabel(entries.length,'list','lists','lista','liste');
+  const list=$('list');
+  if(!entries.length)listEmpty('No task lists');
+  for(const entry of entries){
+    const {note}=entry, tasks=checklist(note.body);
+    const button=element('button');
+    button.type='button';button.className='note-row';
+    if(note.id===selectedList)button.setAttribute('aria-current','true');
+    const copy=element('span');
+    copy.className='note-copy';
+    copy.append(element('strong',note.title||t('Untitled')),element('small',taskProgress(tasks)));
+    button.append(copy);
+    button.onclick=()=>{
+      selectedList=note.id;
+      notebook.dataset.mobilePane='detail';
+      renderList();
+    };
+    list.append(button);
   }
-  const progress=new Intl.NumberFormat(language).format(completed)+' / '+new Intl.NumberFormat(language).format(matched);
-  $('browse-count').textContent=progress+' '+t('Completed').toLocaleLowerCase(language);
-  if(!count)listEmpty('No matching tasks');
+  const record=entries.find(({note})=>note.id===selectedList);
+  $('empty').hidden=!!record;
+  $('empty-title').textContent=t('Task lists');
+  $('empty-description').textContent=t('Choose or create a task list.');
+  $('task-detail').hidden=!record;
+  $('task-title').textContent=record?.note.title||'';
+  const items=$('task-items');
+  items.replaceChildren();
+  if(!record)return;
+  const {note}=record, tasks=checklist(note.body);
+  const mode=$('task-filter').value;
+  $('task-progress').textContent=taskProgress(tasks);
+  const visible=tasks.filter(item=>mode==='all'||item.done===(mode==='done'));
+  if(!visible.length)items.append(element('p',t('No matching tasks')));
+  for(const item of visible){
+    const row=element('div');
+    row.className='task-row';
+    row.dataset.done=String(item.done);
+    const mark=element('input');
+    mark.type='checkbox';mark.checked=item.done;
+    mark.disabled=saving;
+    mark.setAttribute('aria-label',item.label);
+    mark.onchange=()=>{
+      if(saving){mark.checked=item.done;return;}
+      const text=note.body;
+      saveList({...note,body:text.slice(0,item.index)+(mark.checked?'x':' ')+text.slice(item.index+1)},record.revision);
+    };
+    const label=element('button',item.label);
+    label.type='button';label.disabled=saving;
+    label.onclick=()=>promptFields('Edit task',[['Task',300,item.label]],value=>{
+      if(!value)return 'Enter a task.';
+      const end=note.body.indexOf('\n',item.index);
+      return saveList({...note,body:note.body.slice(0,item.index+3)+value+(end<0?'':note.body.slice(end))},record.revision);
+    });
+    const remove=element('button');
+    remove.type='button';remove.className='icon-button';remove.disabled=saving;
+    remove.setAttribute('aria-label',t('Remove')+' '+item.label);remove.append(icon('trash'));
+    remove.onclick=()=>{
+      const start=item.index-3,end=note.body.indexOf('\n',item.index);
+      saveList({...note,body:note.body.slice(0,start)+(end<0?'':note.body.slice(end+1))},record.revision);
+    };
+    row.append(mark,label,remove);
+    items.append(row);
+  }
+  $('task-add').onclick=()=>promptFields('New task',[['Task',300]],label=>{
+    if(!label)return 'Enter a task.';
+    const separator=note.body&&!note.body.endsWith('\n')?'\n':'';
+    if(mode==='done')$('task-filter').value='open';
+    return saveList({...note,body:note.body+separator+'- [ ] '+label},record.revision);
+  });
+  $('task-rename').onclick=()=>promptFields('Rename list',[['Title',160,note.title]],title=>{
+    if(!title)return 'Enter a list name.';
+    return saveList({...note,title},record.revision);
+  });
+  $('task-delete').onclick=()=>{
+    if(confirm(t('Delete this task list?')))saveList({...note,deleted:true,purged:true},record.revision);
+  };
+  for(const id of ['task-add','task-rename','task-delete'])$(id).disabled=saving;
+}
+
+function taskProgress(tasks){
+  return tasks.filter(task=>task.done).length+' / '+tasks.length+' '+t('Completed').toLocaleLowerCase(language);
+}
+
+async function saveList(note,base=''){
+  if(saving)return;
+  setSaving(true);generation++;
+  try{
+    const record=await request('/api/tasks',{workspace,base,revision:randomHex(32),note:{...note,modified:Date.now()}});
+    taskLists.set(record.note.id,record);
+    selectedList=record.note.deleted?null:record.note.id;
+    notebook.dataset.mobilePane=selectedList?'detail':'list';
+    message('Saved.');
+  }catch(error){
+    if(error.current)taskLists.set(error.current.note.id,error.current);
+    message(error.error==='conflict'?'This list changed on another device. Try again.':error.message,true);
+  }finally{setSaving(false);renderList();}
 }
 
 function randomHex(size){return Array.from(crypto.getRandomValues(new Uint8Array(size)),byte=>byte.toString(16).padStart(2,'0')).join('');}
@@ -328,6 +403,7 @@ function setEditing(value){
   $('edit').hidden=value||!draft||draft.deleted;
   $('cancel-edit').hidden=!value;
   $('save').hidden=!value;
+  $('export-pdf').hidden=value||!draft;
   $('delete').hidden=value||!current||draft?.deleted;
   $('restore').hidden=$('purge').hidden=!draft?.deleted;
   renderDocumentHeading();
@@ -402,45 +478,59 @@ async function save(change={}){
   }
 }
 
-async function toggleTask(entry,task,mark,reader=false){
-  if(saving||editing||recorder||recordingPending||uploading){
-    mark.checked=task.done;
-    return;
-  }
-  setSaving(true);generation++;
-  mark.disabled=true;
-  try{
-    const original=entry.note.body;
-    const changed=original.slice(0,task.index)+(task.done?' ':'x')+original.slice(task.index+1);
-    const record=await saveRecord({...entry.note,body:changed,modified:Date.now()},entry.revision);
-    notes.set(record.note.id,record);
-    if(draft?.id===record.note.id)open(record,false,reader);
-    else renderList();
-    message('Saved.');
-  }catch(error){
-    if(error.current){
-      notes.set(error.current.note.id,error.current);
-      if(draft?.id===error.current.note.id)open(error.current.note.deleted?null:error.current,false,reader);
-      else renderList();
-    }
-    mark.checked=task.done;
-    message(error.error==='conflict'?'The task changed on another device. Check the latest version and try again.':error.message,true);
-  }finally{mark.disabled=false;setSaving(false);}
+const inlineImage=/^!\[[^\]\n]*]\(attachment:([a-f0-9]{64})\)$/;
+let gallery=[],photoIndex=0;
+const viewer=$('photo-viewer');
+
+function photoFigure(item){
+  const figure=element('figure');
+  const button=element('button');
+  button.type='button';button.className='photo-open';
+  button.setAttribute('aria-label',t('Open image')+' '+item.name);
+  const image=element('img');
+  image.src='/api/attachments/'+item.id;image.alt=item.name;image.loading='lazy';
+  button.append(image);
+  button.onclick=()=>openGallery(draft.media,item);
+  figure.append(button,element('figcaption',item.name));
+  return figure;
 }
 
-async function addTask(label){
-  if(!label||saving)return;
-  setSaving(true);generation++;
-  try{
-    const record=await saveRecord({...blank(),title:label,body:'- [ ] '+label,modified:Date.now()});
-    notes.set(record.note.id,record);
-    $('query').value='';
-    if($('task-filter').value==='done')$('task-filter').value='open';
-    open(record,false,false);
-    message('Saved.');
-  }catch(error){message(error.message,true);}
-  finally{setSaving(false);}
+function openGallery(media,item){
+  gallery=media.filter(asset=>asset.mime.startsWith('image/'));
+  photoIndex=gallery.indexOf(item);
+  viewPhoto();
+  viewer.showModal();
 }
+function viewPhoto(){
+  const item=gallery[photoIndex],url='/api/attachments/'+item.id;
+  $('photo-full').src=url;
+  $('photo-full').alt=item.name;
+  $('photo-caption').textContent=item.name+' · '+(photoIndex+1)+' / '+gallery.length;
+  $('photo-export').href=url;
+  $('photo-export').download=item.name;
+  $('photo-prev').disabled=photoIndex===0;
+  $('photo-next').disabled=photoIndex===gallery.length-1;
+}
+function stepPhoto(change){
+  const next=photoIndex+change;
+  if(next>=0&&next<gallery.length){photoIndex=next;viewPhoto();}
+}
+$('photo-prev').onclick=()=>stepPhoto(-1);
+$('photo-next').onclick=()=>stepPhoto(1);
+$('photo-close').onclick=()=>viewer.close();
+viewer.onkeydown=event=>{
+  if(event.key==='ArrowLeft'||event.key==='ArrowRight'){
+    event.preventDefault();
+    stepPhoto(event.key==='ArrowLeft'?-1:1);
+  }
+};
+$('export-pdf').onclick=async()=>{
+  if(!draft||editing)return;
+  const images=[...form.querySelectorAll('.document img')];
+  for(const image of images)image.loading='eager';
+  await Promise.allSettled(images.map(image=>image.decode()));
+  if(draft&&!editing&&!form.hidden)window.print();
+};
 
 function safeLink(value){
   if(/[\s\u0000-\u001f\u007f<>\\]/.test(value))return '';
@@ -508,51 +598,57 @@ function inline(node,line){
 }
 function renderPreview(){
   const preview=$('preview');preview.replaceChildren();
-  let offset=0;
   for(const line of body.value.split('\n')){
-    const match=line.match(/^- \[([ xX])\] (.*)$/);
+    const marker=inlineImage.exec(line);
+    if(marker){
+      const item=draft?.media.find(asset=>asset.id===marker[1]&&asset.mime.startsWith('image/'));
+      if(item)preview.append(photoFigure(item));
+      else preview.append(element('p',t('Image unavailable')));
+      continue;
+    }
     const row=element(line.startsWith('# ')?'h2':'p');
-    if(match){
-      const mark=element('input');mark.type='checkbox';mark.checked=match[1]!==' ';mark.disabled=!!draft?.deleted;
-      mark.setAttribute('aria-label',match[2]||t('Checklist'));
-      const index=offset+3;
-      mark.onchange=()=>{
-        if(!editing){toggleTask(current,{index,done:match[1]!==' '},mark,true);return;}
-        body.setRangeText(mark.checked?'x':' ',index,index+1,'preserve');
-        markDirty();
-      };
-      row.append(mark);inline(row,match[2]);
-    }else inline(row,line.startsWith('# ')?line.slice(2):line);
-    preview.append(row);offset+=line.length+1;
+    inline(row,line.startsWith('# ')?line.slice(2):line.replace(/^- \[[ xX]\] /,'• '));
+    preview.append(row);
   }
 }
 function renderCards(){
   const cards=$('cards');cards.replaceChildren();
   $('attachments').hidden=!draft||!(draft.contacts.length||draft.media.length);
   if(!draft)return;
+  const placed=new Set(body.value.split('\n').map(line=>inlineImage.exec(line)?.[1]).filter(Boolean));
   for(const [key,items] of [['contacts',draft.contacts],['media',draft.media]]){
     items.forEach((item,index)=>{
+      if(key==='media'&&placed.has(item.id)&&!editing)return;
       const card=element('article');card.className='asset';
       if(key==='contacts'){
         card.append(element('strong',item.name||t('Contact')));
         if(item.email)card.append(linked(item.email,'mailto:'+item.email));
         if(item.phone)card.append(linked(item.phone,'tel:'+item.phone.replace(/[\s()]/g,'')));
       }else{
-        card.append(element('strong',item.name));
-        const media=element(item.mime.startsWith('image/')?'img':'audio');
-        media.src='/api/attachments/'+item.id;
-        if(media.tagName==='IMG'){media.alt=item.name;media.loading='lazy';}
-        else {media.controls=true;media.preload='none';}
-        card.append(media);
+        if(item.mime.startsWith('image/')){
+          if(!placed.has(item.id))card.append(photoFigure(item));
+          else card.append(element('strong',item.name));
+        }else{
+          card.append(element('strong',item.name));
+          const media=element('audio');
+          media.src='/api/attachments/'+item.id;
+          media.controls=true;media.preload='none';
+          card.append(media);
+        }
       }
       if(editing){
         const remove=element('button',t('Remove'));remove.type='button';remove.className='secondary';
-        remove.onclick=()=>{items.splice(index,1);markDirty();renderCards();};
+        remove.onclick=()=>{
+          items.splice(index,1);
+          if(key==="media"&&!items.some(asset=>asset.id===item.id))body.value=body.value.split("\n").filter(line=>inlineImage.exec(line)?.[1]!==item.id).join("\n");
+          markDirty();renderPreview();renderCards();
+        };
         card.append(remove);
       }
       cards.append(card);
     });
   }
+  $('attachments').hidden=cards.childElementCount===0;
 }
 function promptFields(title,fields,onSave){
   $('entry-title').textContent=t(title);$('entry-fields').replaceChildren();
@@ -610,12 +706,16 @@ async function upload(file,mime=file?.type,name=file?.name){
   const types=['image/jpeg','image/png','image/webp','image/gif','audio/mpeg','audio/mp4','audio/aac','audio/ogg','audio/wav','audio/webm','audio/flac'];
   mime=({'audio/x-wav':'audio/wav','audio/x-m4a':'audio/mp4','audio/mp3':'audio/mpeg','application/ogg':'audio/ogg'})[mime]||mime;
   if(!file.size||file.size>16*1024*1024||!types.includes(mime)){message('This file is unsupported or exceeds 16 MB.');return;}
-  const target=draft;uploading=true;message('Uploading…');
+  const target=draft, position=body.selectionEnd;uploading=true;message('Uploading…');
   try{
     const item=await request('/api/attachments',file,mime);
     if(draft!==target)return;
     draft.media.push({id:item.id,mime,size:file.size,name:(name||'Audio').replace(/[\/\\\x00-\x1f]/g,'_').slice(0,140)});
-    markDirty();renderCards();message('');
+    if(mime.startsWith('image/')){
+      const marker="\n\n!["+(name||'Image').replace(/[\[\]\r\n]/g,"")+"](attachment:"+item.id+")\n\n";
+      if(body.value.length+marker.length<=body.maxLength)body.setRangeText(marker,position,position,"end");
+    }
+    markDirty();renderPreview();renderCards();message('');
   }catch(error){message(error.message,true);}
   finally{uploading=false;}
 }
@@ -725,13 +825,14 @@ $('new').onclick=()=>{
   if(!canLeave())return;
   if(view==='tasks'){
     if(editing)open(current,false,false);
-    promptFields('New task',[['Task',140]],addTask);
+    promptFields('New list',[['Title',160]],title=>title?saveList({...blank(),title}):'Enter a list name.');
     return;
   }
   if(view==='trash'||view==='pinned'){view='all';filter='';$('query').value='';}
   open(null,true);
   $('title').focus();
 };
+$('task-back').onclick=()=>{notebook.dataset.mobilePane='list';};
 $('nav-toggle').onclick=()=>setNav(notebook.dataset.nav!=='open');
 $('back').onclick=()=>{
   if(canLeave()){
