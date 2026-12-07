@@ -137,28 +137,42 @@ class Notebook:
                 raise OSError("Invalid notebook identifier")
             self.migrate_checklists()
 
+    def split_checklist(self, note):
+        if note["deleted"]:
+            return note, None
+        checks = [line for line in note["body"].splitlines() if CHECK_ITEM.fullmatch(line)]
+        if not checks:
+            return note, None
+        body = "\n".join(checks)
+        signature = hashlib.sha256(body.encode()).hexdigest()
+        identity = str(uuid.uuid5(uuid.UUID(self.workspace), "legacy-checklist:" + note["id"] + ":" + signature))
+        task_list = clean_note({"id": identity, "title": note["title"], "modified": note["modified"],
+                                "group": note["group"], "body": body})
+        if (len(checks) == 1 and note["body"].strip() == checks[0] and checks[0][6:] == note["title"]
+                and not any(note[key] for key in ("group", "tags", "contacts", "media", "pinned"))):
+            return {**note, "deleted": True}, task_list
+        return {**note, "body": CHECK_ITEM.sub(r"- \1", note["body"])}, task_list
+
+    def save_migrated_list(self, task_list):
+        identity = task_list["id"]
+        if not self.record(identity, tasks=True):
+            store_json(self.tasks / (identity + ".json"),
+                       {"note": task_list, "revision": hashlib.sha256(identity.encode()).hexdigest()})
+
     def migrate_checklists(self):
         for path in self.notes.glob("*.json"):
-            if not ID.fullmatch(path.stem):
+            if not ID.fullmatch(path.stem) or path.is_symlink():
                 continue
-            current = self.record(path.stem)
-            note = current["note"]
-            if note["deleted"]:
+            try:
+                current = self.record(path.stem)
+                if current is None:
+                    continue
+                revised, task_list = self.split_checklist(current["note"])
+            except (OSError, ValueError, TypeError, KeyError):
                 continue
-            checks = [line for line in note["body"].splitlines() if CHECK_ITEM.fullmatch(line)]
-            if not checks:
+            if task_list is None:
                 continue
-            identity = str(uuid.uuid5(uuid.UUID(self.workspace), "legacy-checklist:" + path.stem))
-            if not self.record(identity, tasks=True):
-                task_list = clean_note({"id": identity, "title": note["title"], "modified": note["modified"],
-                                        "group": note["group"], "body": "\n".join(checks)})
-                store_json(self.tasks / (identity + ".json"),
-                           {"note": task_list, "revision": hashlib.sha256(identity.encode()).hexdigest()})
-            if (len(checks) == 1 and note["body"].strip() == checks[0] and checks[0][6:] == note["title"]
-                    and not any(note[key] for key in ("group", "tags", "contacts", "media", "pinned"))):
-                revised = {**note, "deleted": True}
-            else:
-                revised = {**note, "body": CHECK_ITEM.sub(r"- \1", note["body"])}
+            self.save_migrated_list(task_list)
             revision = hashlib.sha256((current["revision"] + ":separate-checklist").encode()).hexdigest()
             store_json(path, {"note": revised, "revision": revision})
 
@@ -205,6 +219,7 @@ class Notebook:
         note = clean_note(data.get("note"))
         if tasks and (note["contacts"] or note["media"] or any(not CHECK_ITEM.fullmatch(line) for line in note["body"].splitlines())):
             raise bad()
+        note, task_list = (note, None) if tasks else self.split_checklist(note)
         revision = data.get("revision")
         base = data.get("base", "")
         if (not isinstance(revision, str) or not HASH.fullmatch(revision) or not isinstance(base, str)
@@ -225,6 +240,8 @@ class Notebook:
                     raise APIError(400, "missing_attachment") from error
                 if path.stat().st_size != entry["size"] or mime != entry["mime"]:
                     raise APIError(400, "missing_attachment")
+            if task_list is not None:
+                self.save_migrated_list(task_list)
             record = {"note": note, "revision": revision}
             store_json((self.tasks if tasks else self.notes) / (note["id"] + ".json"), record)
             if note["purged"] and current and current["note"]["media"]:

@@ -8,7 +8,7 @@ import threading
 import unittest
 import uuid
 
-from service import APIError, Handler, Notebook, ThreadingHTTPServer
+from service import APIError, Handler, Notebook, ThreadingHTTPServer, clean_note, store_json
 
 
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jCxoAAAAASUVORK5CYII=")
@@ -68,15 +68,20 @@ class NotebookTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             initial = Notebook(work)
             sample = {**note(), "body": "Cura del viaggio\r\n- [x] Treno\r\n- [ ] Hotel"}
-            initial.save({"workspace": initial.workspace, "base": "", "revision": "1"*64, "note": sample})
+            store_json(initial.notes / (sample["id"] + ".json"), {"revision": "1"*64, "note": clean_note(sample)})
             task = {**note(), "title": "Solo attività", "body": "- [ ] Solo attività", "group": "", "tags": [], "contacts": []}
-            initial.save({"workspace": initial.workspace, "base": "", "revision": "2"*64, "note": task})
+            store_json(initial.notes / (task["id"] + ".json"), {"revision": "2"*64, "note": clean_note(task)})
             migrated = Notebook(work)
             self.assertEqual(migrated.record(sample["id"])["note"]["body"], "Cura del viaggio\r\n- Treno\r\n- Hotel")
             self.assertTrue(migrated.record(task["id"])["note"]["deleted"])
             lists = migrated.records("", tasks=True)["records"]
             self.assertEqual({row["note"]["body"] for row in lists}, {"- [x] Treno\n- [ ] Hotel", "- [ ] Solo attività"})
             self.assertEqual(Notebook(work).records("", tasks=True)["records"], lists)
+            received = {**note(), "body": "- [x] Created offline"}
+            data = {"workspace": initial.workspace, "base": "", "revision": "3"*64, "note": received}
+            self.assertEqual(migrated.save(data)["note"]["body"], "- Created offline")
+            migrated.save(data)
+            self.assertEqual(len(migrated.records("", tasks=True)["records"]), 3)
 
     def test_http_media_and_client_header(self):
         with tempfile.TemporaryDirectory() as work:
