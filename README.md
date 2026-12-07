@@ -17,6 +17,8 @@ In **Impostazioni → Accesso** puoi attivare il login aggiuntivo e scegliere l�
 
 In **Impostazioni → Trasferimenti** ogni destinazione ha un campo per scrivere il percorso e un pulsante **Sfoglia**. Il selettore web esplora la cartella già concessa a UConnect. Usa **Cambia disco o cartella principale in Umbrel** per autorizzare un disco USB o una condivisione di rete. Da Android 0.1.5 puoi scegliere questi volumi direttamente nel selettore.
 
+Il pannello web parte in inglese. In **Settings → Language** scegli **English** o **Italiano**. La lingua viene salvata sul server e vale anche per la schermata di accesso.
+
 - **Destinazione e spazio temporaneo**. Le impostazioni del pannello permettono di indicare sottocartelle relative già esistenti nelle due cartelle concesse da Umbrel. In Android 0.1.3 o successivo, il proprietario può selezionare anche le cartelle principali. I nuovi torrent usano uno spazio temporaneo distinto per hash. Transmission sposta i file completati nella destinazione finale. Cambiare sottocartella vale per i prossimi trasferimenti.
 - **Limiti torrent**. Puoi regolare banda in download e upload, download simultanei e rapporto di seeding. Usa 0 come limite di velocità per lasciare la banda libera. Un rapporto di 1 equivale a condividere la dimensione scaricata. Il seeding si ferma dopo 30 minuti di inattività.
 - **File del download**. Il dettaglio mostra avanzamento e dimensione per file. Per un magnet, compare l’elenco quando Transmission riceve i metadati.

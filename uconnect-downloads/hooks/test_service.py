@@ -12,6 +12,20 @@ import service
 
 
 class QueueTests(unittest.TestCase):
+    def test_dashboard_defaults_to_english_and_saves_locale_independently(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = pathlib.Path(work)
+            queue = service.Queue(root / "state.db", root, start=False)
+            self.assertEqual(queue.language(), "en")
+            queue.set_language("it")
+            self.assertEqual(queue.settings()["revision"], 0)
+            queue.save_settings({**queue.settings(), "active_torrents": 5})
+            reopened = service.Queue(root / "state.db", root, start=False)
+            self.assertEqual(reopened.language(), "it")
+            with self.assertRaisesRegex(service.DownloadError, "invalid_language"):
+                reopened.set_language("fr")
+            self.assertEqual(reopened.set_language("en"), "en")
+
     def test_folder_picker_lists_directories_inside_each_mount(self):
         with tempfile.TemporaryDirectory() as work:
             root = pathlib.Path(work)

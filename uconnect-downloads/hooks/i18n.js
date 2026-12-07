@@ -1,0 +1,132 @@
+const italian = {
+  'Server downloads': 'Trasferimenti sul server',
+  '+ Add': '+ Aggiungi',
+  'Sign out of UConnect': 'Esci da UConnect',
+  'Queue': 'Coda',
+  'Active': 'Attivi',
+  'Completed': 'Completati',
+  'Settings': 'Impostazioni',
+  'UConnect username': 'Utente UConnect',
+  'UConnect password': 'Password UConnect',
+  'Sign in': 'Accedi',
+  'HTTP(S) link, .torrent link or magnet': 'Link HTTP(S), link .torrent o magnet',
+  'https://… or magnet:…': 'https://… oppure magnet:…',
+  'Or choose a .torrent file': 'Oppure scegli un file .torrent',
+  'Start': 'Avvia',
+  'Transfer summary': 'Riepilogo attività',
+  'Transfers': 'Trasferimenti',
+  'Search downloads': 'Cerca download',
+  'Filter': 'Filtro',
+  'All': 'Tutte',
+  'Paused': 'In pausa',
+  'Errors': 'Errori',
+  'Refresh': 'Aggiorna',
+  'Close': 'Chiudi',
+  'Settings sections': 'Sezioni impostazioni',
+  'Access': 'Accesso',
+  'Language': 'Lingua',
+  'Web interface language': 'Lingua dell’interfaccia web',
+  'Save language': 'Salva lingua',
+  'Language saved.': 'Lingua salvata.',
+  'Download subfolder': 'Sottocartella dei download',
+  'Example Movies/Downloads': 'Esempio Film/Download',
+  'Browse': 'Sfoglia',
+  'Temporary torrent subfolder': 'Sottocartella temporanea dei torrent',
+  'Example Incomplete': 'Esempio Parziali',
+  'Browse or type a relative path inside the folder granted in Umbrel. Leave it blank to use that folder. Changes apply to new downloads.':
+    'Sfoglia o scrivi il percorso relativo dentro la cartella concessa da Umbrel. Lascia vuoto per usare quella cartella. Le nuove sottocartelle valgono per i prossimi download.',
+  'Change drive or main folder in Umbrel ↗': 'Cambia disco o cartella principale in Umbrel ↗',
+  'Torrent download limit (kB/s)': 'Limite download torrent (kB/s)',
+  'Torrent upload limit (kB/s)': 'Limite upload torrent (kB/s)',
+  'Simultaneous torrent downloads': 'Download torrent simultanei',
+  'Seeding ratio': 'Rapporto di seeding',
+  'Use 0 for unlimited speed. A ratio of 1 shares as much as was downloaded. A ratio of 0 stops seeding after the download finishes.':
+    'Usa 0 per una velocità senza limite. Il rapporto 1 condivide quanto hai scaricato. Il rapporto 0 interrompe il seeding quando termina il download.',
+  'Save settings': 'Salva impostazioni',
+  'Require a UConnect username and password': 'Richiedi utente e password UConnect',
+  'When off, the Umbrel session is used. Keep Umbrel login enabled in the app settings on the NAS.':
+    'Con l’opzione disattivata si entra usando la sessione Umbrel. Lascia attivo l’accesso Umbrel nelle impostazioni dell’app sul NAS.',
+  'Username': 'Nome utente',
+  'New password': 'Nuova password',
+  'Save access': 'Salva accesso',
+  'Choose folder': 'Scegli cartella',
+  'Parent folder': 'Cartella superiore',
+  'Use this folder': 'Usa questa cartella',
+  'Download files': 'File del download',
+  'Previous': 'Precedenti',
+  'Next': 'Successivi',
+  'Queued': 'In coda',
+  'Downloading': 'Download',
+  'Finished': 'Completato',
+  'Error': 'Errore',
+  'Cancelled': 'Annullato',
+  'Finding metadata': 'Ricerca metadati',
+  'Checking files': 'Verifica',
+  'Pause': 'Pausa',
+  'Cancel': 'Annulla',
+  'Resume': 'Riprendi',
+  'Retry': 'Riprova',
+  'Remove from history': 'Rimuovi dalla cronologia',
+  'Stop seeding': 'Ferma seeding',
+  'Files': 'File',
+  'The torrent engine is unavailable. Direct downloads are still available.':
+    'Il motore torrent non è raggiungibile. I download HTTP restano disponibili.',
+  'This torrent is already in the queue.': 'Questo torrent è già in coda.',
+  'Enter a valid BitTorrent v1 magnet link.': 'Inserisci un magnet BitTorrent v1 valido.',
+  'This BitTorrent format is unsupported.': 'Questo formato BitTorrent non è supportato.',
+  'The .torrent file is invalid or too large.': 'File .torrent non valido o troppo grande.',
+  'Use a relative path to an existing writable subfolder.': 'Usa il percorso relativo di una sottocartella esistente e scrivibile.',
+  'Check the values you entered.': 'Controlla i valori inseriti.',
+  'Settings changed on the server. Close and reopen this screen.': 'Le impostazioni sono cambiate. Chiudi e riapri la schermata.',
+  'The download was removed.': 'Il download è stato rimosso.',
+  'Sign in with your UConnect account to continue.': 'Accedi con il tuo utente UConnect per continuare.',
+  'Invalid UConnect username or password.': 'Utente o password UConnect non validi.',
+  'Check your username and try again.': 'Controlla il nome utente e riprova.',
+  'Set a password to enable sign-in.': 'Imposta una password per attivare il login.',
+  'Use a password of 8 to 128 characters.': 'Usa una password da 8 a 128 caratteri.',
+  'Too many attempts. Wait a minute and try again.': 'Troppi tentativi. Attendi un minuto e riprova.',
+  'Choose English or Italiano.': 'Scegli English o Italiano.',
+  'The operation failed.': 'Operazione non riuscita.',
+  'tasks': 'attività',
+  'No downloads in this view': 'Nessuna attività in questa vista',
+  'Progress': 'Avanzamento',
+  'Cancel this download?': 'Annullare il download?',
+  'Loading…': 'Caricamento…',
+  'Download folder': 'Cartella dei download',
+  'Temporary torrent folder': 'Cartella temporanea torrent',
+  'No subfolders.': 'Nessuna sottocartella.',
+  'This folder is not writable.': 'Cartella senza permessi di scrittura.',
+  'More folders': 'Altre cartelle',
+  'Settings saved.': 'Impostazioni salvate.',
+  'Settings saved. Transmission will apply them when available.': 'Salvate. Verranno applicate a Transmission quando sarà disponibile.',
+  'Leave blank to keep the current password.': 'Lascia vuoto per mantenere la password attuale.',
+  'Choose a password with at least 8 characters before enabling sign-in.':
+    'Scegli una password di almeno 8 caratteri prima di attivare il login.',
+  'Access settings saved.': 'Accesso salvato.',
+  'files': 'file',
+  'No files': 'Nessun file',
+  'Waiting for magnet metadata…': 'Attendo i metadati del magnet…',
+  'Skipped': 'Escluso',
+  'Choose a file or enter a link.': 'Scegli un file oppure inserisci un link.',
+  'Enter a link or choose a .torrent file.': 'Inserisci un link o scegli un file .torrent.'
+};
+
+let webLanguage='en';
+const t=text=>webLanguage==='it'?(italian[text]??text):text;
+const originalText=new WeakMap();
+
+function setWebLanguage(language){
+  webLanguage=language==='it'?'it':'en';
+  document.documentElement.lang=webLanguage;
+  for(const node of document.querySelectorAll('[data-i18n], [data-i18n-label], [data-i18n-placeholder]')){
+    if(!originalText.has(node))originalText.set(node,{
+      text:node.hasAttribute('data-i18n')?node.textContent:null,
+      label:node.hasAttribute('data-i18n-label')?node.getAttribute('aria-label'):null,
+      placeholder:node.hasAttribute('data-i18n-placeholder')?node.getAttribute('placeholder'):null
+    });
+    const original=originalText.get(node);
+    if(original.text!==null)node.textContent=t(original.text);
+    if(original.label!==null)node.setAttribute('aria-label',t(original.label));
+    if(original.placeholder!==null)node.setAttribute('placeholder',t(original.placeholder));
+  }
+}

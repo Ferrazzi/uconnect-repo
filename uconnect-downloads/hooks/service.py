@@ -28,6 +28,7 @@ MAX_REQUEST = ((MAX_METAINFO + 2) // 3) * 4 + 128
 PART_SIZE = 256 * 1024
 WEB_PAGE = pathlib.Path(__file__).with_name("index.html")
 APP_ICON = pathlib.Path(__file__).with_name("icon.png")
+WEB_TRANSLATIONS = pathlib.Path(__file__).with_name("i18n.js")
 SSL_CONTEXT = ssl.create_default_context()
 DEFAULT_SETTINGS = {"download_subfolder": "", "temporary_subfolder": "", "download_limit": 0,
                     "upload_limit": 0, "active_torrents": 4, "seed_ratio": 1.0, "revision": 0}
@@ -197,6 +198,18 @@ class Queue:
         with self.db() as db:
             row = db.execute("SELECT data FROM settings WHERE id=1").fetchone()
         return {**DEFAULT_SETTINGS, **(json.loads(row["data"]) if row else {})}
+
+    def language(self):
+        with self.db() as db:
+            row = db.execute("SELECT data FROM settings WHERE id=2").fetchone()
+        return row["data"] if row and row["data"] in ("en", "it") else "en"
+
+    def set_language(self, language):
+        if language not in ("en", "it"):
+            raise DownloadError("invalid_language")
+        with self.db() as db:
+            db.execute("INSERT OR REPLACE INTO settings(id,data) VALUES(2,?)", (language,))
+        return language
 
     def save_settings(self, data):
         if set(data) != set(DEFAULT_SETTINGS) or type(data["revision"]) is not int:
@@ -446,10 +459,13 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/icon.png":
             self.output(200, APP_ICON.read_bytes(), "image/png")
             return
+        if url.path == "/i18n.js":
+            self.output(200, WEB_TRANSLATIONS.read_bytes(), "application/javascript; charset=utf-8")
+            return
         try:
             if url.path == "/api/access":
                 self.require_client()
-                self.output(200, self.server.access.status(self.token()))
+                self.output(200, {**self.server.access.status(self.token()), "language": self.server.queue.language()})
                 return
             self.require_access()
             if url.path == "/api/access/settings":
@@ -496,6 +512,10 @@ class Handler(BaseHTTPRequestHandler):
             self.require_access()
             if self.path == "/api/access/settings":
                 self.output(200, self.server.access.save(self.json_body(4096), self.token()))
+                return
+            if self.path == "/api/language":
+                language = self.server.queue.set_language(self.json_body(1024).get("language"))
+                self.output(200, {"language": language})
                 return
             if self.path in ("/api/jobs", "/api/settings"):
                 value = self.json_body(4096 if self.path == "/api/settings" else MAX_REQUEST)
