@@ -5,6 +5,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import tempfile
 import threading
 import time
@@ -297,7 +298,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             url = urlsplit(self.path)
             static = {"/": ("index.html", "text/html; charset=utf-8"), "/app.js": ("app.js", "text/javascript; charset=utf-8"),
-                      "/app.css": ("app.css", "text/css; charset=utf-8"), "/icon.png": ("icon.png", "image/png")}
+                      "/app.css": ("app.css", "text/css; charset=utf-8"), "/icon.png": ("icon.png", "image/png"),
+                      "/i18n.js": ("i18n.js", "text/javascript; charset=utf-8")}
             if not post and url.path in static:
                 name, mime = static[url.path]
                 data = (ROOT / name).read_bytes()
@@ -341,6 +343,9 @@ class Handler(BaseHTTPRequestHandler):
                 data = self.body(MAX_MEDIA)
                 identity = media[1] if media else hashlib.sha256(data).hexdigest()
                 self.send_json(200, book.save_media(identity, mime, data))
+                return
+            if not post and url.path == "/api/storage":
+                self.send_json(200, {"freeBytes": shutil.disk_usage(book.data).free})
                 return
             if url.path == "/api/notes":
                 if post:

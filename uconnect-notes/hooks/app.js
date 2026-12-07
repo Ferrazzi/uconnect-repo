@@ -1,50 +1,93 @@
 'use strict';
 const $=id=>document.getElementById(id);
-const tr={
-  'Notes folder':'Cartella delle note','New note':'Nuova nota','Search notes':'Cerca note','Notes':'Note','Trash':'Cestino',
-  'Choose a note or create one.':'Scegli una nota o creane una.','Title':'Titolo','Untitled':'Senza titolo','Group':'Taccuino',
-  'Tags (comma separated)':'Tag (separati da virgola)','Bold':'Grassetto','Italic':'Corsivo','Heading':'Titolo',
-  'Checklist':'Checklist','Link':'Link','Contact':'Contatto','Image':'Immagine','Take photo':'Scatta foto',
-  'Import audio':'Importa audio','Record audio':'Registra audio','Stop recording':'Ferma registrazione','Write a note…':'Scrivi una nota…',
-  'Move to trash':'Sposta nel cestino','Restore':'Ripristina','Delete permanently':'Elimina definitivamente',
-  'Pin note':'Fissa nota','Save':'Salva','Cancel':'Annulla','All notebooks':'Tutti i taccuini','All tags':'Tutti i tag',
-  'Name':'Nome','Email':'Email','Phone':'Telefono','Address or number':'Indirizzo o numero','Label':'Etichetta','Remove':'Rimuovi',
-  'Saved.':'Salvata.','This file is unsupported or exceeds 16 MB.':'Formato non supportato o file oltre 16 MB.',
-  'Discard unsaved changes?':'Scartare le modifiche non salvate?','Delete this note permanently?':'Eliminare definitivamente questa nota?',
-  'Recording requires HTTPS and microphone access. You can import an audio file.':'Per registrare servono HTTPS e accesso al microfono. Puoi importare un file audio.',
-  'The note changed elsewhere. A copy of your edit was saved.':'La nota è stata modificata altrove. Le tue modifiche sono state salvate in una copia.',
-  'The notebook is unavailable. Check its folder in Umbrel and try again.':'Taccuino non disponibile. Controlla la cartella in Umbrel e riprova.',
-  'Uploading…':'Caricamento…','Recording…':'Registrazione…','Use a website, email or phone link.':'Usa un link web, email o telefono.',
-  'Loading…':'Caricamento…'
-};
 let language=localStorage.getItem('notes-language')||(navigator.language.startsWith('it')?'it':'en');
 const t=value=>language==='it'?(tr[value]||value):value;
 const texts=Array.from(document.querySelectorAll('[data-t]'),node=>[node,node.textContent]);
 const placeholders=Array.from(document.querySelectorAll('[data-placeholder]'),node=>[node,node.placeholder]);
 const formats={bold:['**','**'],italic:['*','*'],heading:['\n# ',''],check:['\n- [ ] ','']};
-const names={invalid_note:'The notebook is unavailable. Check its folder in Umbrel and try again.',
+const names={invalid_note:'The note could not be saved. Check the title, content and attachments.',
   invalid_attachment:'This file is unsupported or exceeds 16 MB.',invalid_size:'This file is unsupported or exceeds 16 MB.'};
-const form=$('editor'), body=$('body'), status=$('status'), dialog=$('entry');
-const notes=new Map();
-let workspace='', current=null, draft=null, dirty=false, trash=false, saving=false, loading=false, recorder=null;
+const form=$('editor'), body=$('body'), status=$('status'), dialog=$('entry'), notebook=$('notebook');
+const notes=new Map(), narrow=matchMedia('(max-width:710px)'), darkSystem=matchMedia('(prefers-color-scheme:dark)');
+let workspace='', current=null, draft=null, dirty=false, editing=false, initial=true;
+let saving=false, loading=false, recorder=null, recordingPending=false, uploading=false, generation=0;
+let view='all', filter='', connection='connecting', lastSync=null, refreshTimer, noticeTimer, settingsSection='storage';
 const storage=new URL('/?dialog=app-settings&app=uconnect-notes&view=storage',location.origin);
 storage.port='';
 $('storage').href=storage.href;
 
-function message(text){status.textContent=t(text);}
+const paths={
+  menu:'M4 6h16M4 12h16M4 18h16', note:'M6 3h8l4 4v14H6zM14 3v5h5M9 12h6m-6 4h6',
+  plus:'M12 5v14M5 12h14', search:'M11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14zm5-2 4 4',
+  star:'m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z',
+  folder:'M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+  tag:'M4 4h7l9 9-7 7-9-9zm4 4h.01', tasks:'M9 6h11M9 12h11M9 18h11M3 5l1 1 2-2M3 11l1 1 2-2m-3 7 1 1 2-2',
+  trash:'M4 6h16M9 6V3h6v3m3 0-1 15H7L6 6m4 4v7m4-7v7',
+  sync:'M20 5v5h-5m5 0A8 8 0 0 0 6 6m-2 13v-5h5m-5 0a8 8 0 0 0 14 4',
+  settings:'M11 2h2l.7 3 2 .8 2.7-1.6 1.4 1.4-1.6 2.7.8 2 3 .7v2l-3 .7-.8 2 1.6 2.7-1.4 1.4-2.7-1.6-2 .8-.7 3h-2l-.7-3-2-.8-2.7 1.6-1.4-1.4 1.6-2.7-.8-2-3-.7v-2l3-.7.8-2L4.2 5.6l1.4-1.4 2.7 1.6 2-.8zM15 12a3 3 0 1 0-6 0 3 3 0 0 0 6 0',
+  back:'M19 12H5m7-7-7 7 7 7', edit:'m4 20 1-5L16 4l4 4L9 19zm10-14 4 4',
+  check:'m4 12 5 5L20 6', link:'M10 14l4-4m-5 6-1 1a3 3 0 0 1-4-4l4-4a3 3 0 0 1 4 0m3-1 1-1a3 3 0 0 1 4 4l-4 4a3 3 0 0 1-4 0',
+  person:'M16 8a4 4 0 1 0-8 0 4 4 0 0 0 8 0M5 21v-2a7 7 0 0 1 14 0v2',
+  image:'M3 4h18v16H3zm0 12 6-6 5 5 2-2 5 5M16 8h.01', audio:'M4 10v4m4-7v10m4-14v18m4-14v10m4-7v4',
+  drive:'M4 5h16l2 9v5H2v-5zM2 14h20M6 17h1',
+  appearance:'M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11z',
+  globe:'M21 12a9 9 0 1 0-18 0 9 9 0 0 0 18 0M3 12h18m-9-9a14 14 0 0 1 0 18m0-18a14 14 0 0 0 0 18',
+  external:'M13 4h7v7m0-7-9 9m7-1v8H4V6h8'
+};
+
+function icon(name){
+  const ns='http://www.w3.org/2000/svg';
+  const svg=document.createElementNS(ns,'svg'), path=document.createElementNS(ns,'path');
+  svg.setAttribute('viewBox','0 0 24 24');
+  svg.setAttribute('class','icon');
+  svg.setAttribute('aria-hidden','true');
+  path.setAttribute('d',paths[name]);
+  svg.append(path);
+  return svg;
+}
+
+function message(text,error=false){
+  clearTimeout(noticeTimer);
+  status.textContent=t(text);
+  status.hidden=!text;
+  status.dataset.error=String(error);
+  if(text==='Saved.')noticeTimer=setTimeout(()=>message(''),3000);
+}
+
 function element(tag,text){
   const node=document.createElement(tag);
   if(text!==undefined)node.textContent=text;
   return node;
 }
+
+function connectionStatus(state=connection){
+  connection=state;
+  $('connection').dataset.state=state;
+  const label=t({online:'Server connected',offline:'Server unavailable',connecting:'Connecting…'}[state]);
+  $('connection-label').textContent=label;
+  $('connection').title=label;
+}
+
+function showLastSync(){
+  $('last-sync').textContent=lastSync?new Intl.DateTimeFormat(language,{dateStyle:'medium',timeStyle:'short'}).format(lastSync):t('Not synced yet');
+}
+
 function applyLanguage(){
   document.documentElement.lang=language;
   $('language').value=language;
   for(const [node,text] of texts)node.textContent=t(text);
   for(const [node,text] of placeholders)node.placeholder=t(text);
+  for(const node of document.querySelectorAll('[data-label]')){
+    node.setAttribute('aria-label',t(node.dataset.label));
+    if(node.matches('button'))node.title=t(node.dataset.label);
+  }
+  connectionStatus();
+  showLastSync();
   renderList();
-  renderCards();
+  renderDocumentHeading();
+  if(draft){renderPreview();renderCards();}
 }
+
 async function request(path,data,mime='application/json'){
   const headers={'X-UConnect-Client':'1'};
   const options={headers,cache:'no-store',redirect:'error'};
@@ -58,10 +101,11 @@ async function request(path,data,mime='application/json'){
   if(!response.ok)throw Object.assign(new Error(names[result.error]||'The notebook is unavailable. Check its folder in Umbrel and try again.'),result);
   return result;
 }
-async function load(){
+
+async function load(interactive=false){
   if(loading||saving)return;
   loading=true;
-  const replacement=new Map();
+  const version=generation, replacement=new Map();
   try{
     let next='',identity='';
     do{
@@ -71,105 +115,327 @@ async function load(){
       for(const row of data.records)replacement.set(row.note.id,row);
       next=data.next;
     }while(next);
-    if(workspace&&workspace!==identity&&dirty)return;
+    if(version!==generation||workspace&&workspace!==identity&&(editing||dirty))return;
     workspace=identity;
     const updated=current?replacement.get(current.note.id):null;
+    const changed=notes.size!==replacement.size||[...replacement].some(([id,entry])=>notes.get(id)?.revision!==entry.revision);
     notes.clear();
     for(const [id,entry] of replacement)notes.set(id,entry);
-    if(!dirty&&current?.revision!==updated?.revision)open(updated);
-    else renderList();
+    if(!editing&&current&&current.revision!==updated?.revision)open(updated?.note.purged||updated?.note.deleted!==(view==='trash')?null:updated,false,false);
+    else if(initial&&!narrow.matches&&!draft)open([...notes.values()].filter(({note})=>!note.deleted&&!note.purged).sort(byRecent)[0],false,false);
+    else if(initial||changed)renderList();
+    initial=false;
+    connectionStatus('online');
+    lastSync=new Date();
+    showLastSync();
     $('new').disabled=false;
-    if(status.dataset.offline==='1'){message('');delete status.dataset.offline;}
-  }catch(error){status.dataset.offline='1';message(error.message);}
-  finally{loading=false;}
+    if(interactive||status.dataset.error==='true')message('');
+  }catch(error){
+    connectionStatus('offline');
+    message(error.message,true);
+  }finally{loading=false;}
 }
-function options(control,entries,label){
-  const existing=control.value;
-  control.replaceChildren(new Option(t(label),''));
-  for(const name of entries.sort((a,b)=>a.localeCompare(b,language)))control.add(new Option(name,name));
-  control.value=Array.from(control.options).some(option=>option.value===existing)?existing:'';
+
+function ordered(map){
+  return [...map.entries()].sort(([a],[b])=>a.localeCompare(b,language));
 }
+
+function navigationButton(parent,key,label,glyph,count,value=''){
+  const button=element('button');
+  button.type='button';
+  button.className='nav-button';
+  if(view===key&&filter===value)button.setAttribute('aria-current','page');
+  button.title=label;
+  button.append(icon(glyph),element('span',label),element('small',count));
+  button.onclick=()=>{
+    if(!canLeave())return;
+    view=key;filter=value;
+    $('query').value='';
+    setNav(false);
+    notebook.dataset.mobilePane='list';
+    open(null,false,false);
+  };
+  parent.append(button);
+}
+
+function checklist(text){
+  return Array.from(text.matchAll(/^- \[([ xX])\] (.+)$/gm),match=>({
+    label:match[2],done:match[1]!==' ',index:match.index+3
+  }));
+}
+
+function tally(map,key){
+  map.set(key,(map.get(key)||0)+1);
+}
+
+function byRecent(a,b){return b.note.modified-a.note.modified;}
+
 function renderList(){
-  const available=[...notes.values()].filter(({note})=>!note.purged);
-  const scope=available.filter(({note})=>note.deleted===trash);
-  const groups=[...new Set(scope.map(({note})=>note.group).filter(Boolean))];
-  options($('group-filter'),groups,'All notebooks');
-  options($('tag-filter'),[...new Set(scope.flatMap(({note})=>note.tags))],'All tags');
-  $('groups').replaceChildren(...groups.map(group=>new Option(group,group)));
-  const query=$('query').value.trim().toLocaleLowerCase(language);
-  const list=$('list');list.replaceChildren();
-  const selected=scope.filter(({note})=>
-    (!$('group-filter').value||note.group===$('group-filter').value)&&(!$('tag-filter').value||note.tags.includes($('tag-filter').value))
-    &&(!query||[note.title,note.body,note.group,...note.tags].join(' ').toLocaleLowerCase(language).includes(query)));
-  selected.sort((a,b)=>Number(b.note.pinned)-Number(a.note.pinned)||b.note.modified-a.note.modified);
-  for(const entry of selected){
-    const note=entry.note, button=element('button');
-    button.className='note-row';
-    button.setAttribute('aria-pressed',String(draft?.id===note.id));
-    const text=element('span');
-    text.append(element('strong',(note.pinned?'★ ':'')+(note.title||t('Untitled'))));
-    text.append(element('small',[note.group,...note.tags].filter(Boolean).join(' · ')||new Date(note.modified).toLocaleDateString(language)));
-    const photo=note.media.find(asset=>asset.mime.startsWith('image/'));
-    if(photo){
-      const image=element('img');image.src='/api/attachments/'+photo.id;image.alt='';image.loading='lazy';
-      button.append(image);
-    }
-    button.append(text);
-    button.onclick=()=>{if(canLeave())open(entry);};
-    list.append(button);
+  const entries=[...notes.values()].filter(({note})=>!note.purged);
+  const live=entries.filter(({note})=>!note.deleted);
+  const binned=entries.length-live.length;
+  const pinned=live.filter(({note})=>note.pinned);
+  const groups=new Map(), tags=new Map();
+  const taskNotes=live.map(entry=>({entry,tasks:checklist(entry.note.body)})).filter(({tasks})=>tasks.length);
+  const totalTasks=taskNotes.reduce((total,row)=>total+row.tasks.length,0);
+  for(const {note} of live){
+    tally(groups,note.group);
+    for(const tag of note.tags)tally(tags,tag);
   }
-  $('active').setAttribute('aria-pressed',String(!trash));$('trash').setAttribute('aria-pressed',String(trash));
+  for(const id of ['library-links','notebooks','tag-links','trash-link','list'])$(id).replaceChildren();
+  navigationButton($('library-links'),'all',t('All notes'),'note',live.length);
+  navigationButton($('library-links'),'pinned',t('Pinned'),'star',pinned.length);
+  navigationButton($('library-links'),'tasks',t('Tasks'),'tasks',totalTasks);
+  navigationButton($('trash-link'),'trash',t('Trash'),'trash',binned);
+  for(const [name,count] of ordered(groups))navigationButton($('notebooks'),'group',name||t('Unfiled'),'folder',count,name);
+  for(const [name,count] of ordered(tags))navigationButton($('tag-links'),'tag',name,'tag',count,name);
+  if(!groups.size)$('notebooks').append(Object.assign(element('p',t('No notebooks yet')),{className:'nav-caption'}));
+  if(!tags.size)$('tag-links').append(Object.assign(element('p',t('No tags yet')),{className:'nav-caption'}));
+  $('groups').replaceChildren(...ordered(groups).filter(([name])=>name).map(([name])=>new Option(name,name)));
+
+  $('browse-title').textContent=view==='group'?filter||t('Unfiled'):view==='tag'?'#'+filter:t({
+    all:'All notes',pinned:'Pinned',tasks:'Tasks',trash:'Trash'
+  }[view]);
+  const taskView=view==='tasks';
+  $('new').lastElementChild.textContent=t(taskView?'New task':'New note');
+  $('query').placeholder=t(taskView?'Search tasks':'Search notes');
+  $('query').setAttribute('aria-label',$('query').placeholder);
+  $('task-control').hidden=!taskView;
+  $('sort-control').hidden=taskView;
+  const query=$('query').value.trim().toLocaleLowerCase(language);
+  const matches=(value)=>value.toLocaleLowerCase(language).includes(query);
+  if(taskView){
+    renderTasks(taskNotes,matches);
+    if(!draft){
+      $('empty-title').textContent=t('Tasks');
+      $('empty-description').textContent=t('Select a task to open its note.');
+    }
+    return;
+  }
+  if(!draft){
+    $('empty-title').textContent=t('Choose a note');
+    $('empty-description').textContent=t(view==='trash'?'Select a note to read it.':'Select a note to read it, or create one.');
+  }
+  const visible=(view==='trash'?entries.filter(({note})=>note.deleted):view==='pinned'?pinned:live).filter(({note})=>
+    (view!=='group'||note.group===filter)&&(view!=='tag'||note.tags.includes(filter))&&
+    matches([note.title,note.body,note.group,...note.tags].join(' ')));
+  const sort=$('sort').value;
+  visible.sort((a,b)=>sort==='title'?a.note.title.localeCompare(b.note.title,language)||byRecent(a,b):
+    sort==='oldest'?a.note.modified-b.note.modified:byRecent(a,b));
+  $('browse-count').textContent=countLabel(visible.length,'note','notes','nota','note');
+  for(const entry of visible)$('list').append(noteRow(entry));
+  if(!visible.length)listEmpty(query?'No matching notes':view==='trash'?'The trash is empty':view==='pinned'?'No pinned notes':'No notes yet');
 }
+
+function countLabel(count,enSingle,enPlural,itSingle,itPlural){
+  return new Intl.NumberFormat(language).format(count)+' '+(language==='it'?(count===1?itSingle:itPlural):(count===1?enSingle:enPlural));
+}
+
+function listEmpty(label){
+  const block=element('p',t(label));
+  block.className='list-empty';
+  $('list').append(block);
+}
+
+function noteRow(entry){
+  const note=entry.note, button=element('button');
+  button.type='button';button.className='note-row';
+  if(draft?.id===note.id)button.setAttribute('aria-current','true');
+  const copy=element('span');copy.className='note-copy';
+  const heading=element('strong');
+  if(note.pinned){
+    const star=element('span','★');star.className='star';star.title=t('Pinned');heading.append(star);
+  }
+  heading.append(note.title||t('Untitled'));
+  const detail=[note.group,new Date(note.modified).toLocaleDateString(language),...note.tags.map(tag=>'#'+tag)].filter(Boolean);
+  copy.append(heading,element('small',detail.join(' · ')));
+  const excerpt=note.body.replace(/^\s*[-#]\s*|\[[ xX]\] |\*\*/gm,'').replace(/\s+/g,' ').trim();
+  if(excerpt){
+    const text=element('span',excerpt);text.className='note-excerpt';copy.append(text);
+  }
+  button.append(copy);
+  const photo=note.media.find(asset=>asset.mime.startsWith('image/'));
+  if(photo){
+    const image=element('img');image.src='/api/attachments/'+photo.id;image.alt='';image.loading='lazy';
+    button.append(image);
+  }
+  button.onclick=()=>{if(canLeave())open(entry);};
+  return button;
+}
+
+function renderTasks(taskNotes,matches){
+  let count=0, completed=0, matched=0;
+  const mode=$('task-filter').value;
+  for(const {entry,tasks} of taskNotes.sort((a,b)=>byRecent(a.entry,b.entry))){
+    const name=entry.note.title||t('Untitled');
+    const matching=tasks.filter(task=>matches(name+' '+entry.note.group+' '+task.label));
+    const visible=matching.filter(task=>mode==='all'||task.done===(mode==='done'));
+    matched+=matching.length;
+    completed+=matching.filter(task=>task.done).length;
+    if(!visible.length)continue;
+    count+=visible.length;
+    const group=element('section');
+    group.className='task-group';
+    group.append(element('h3',[entry.note.group,name].filter(Boolean).join(' · ')));
+    for(const task of visible){
+      const row=element('div');
+      row.className='task-row';row.dataset.done=String(task.done);
+      const mark=element('input');
+      mark.type='checkbox';mark.checked=task.done;
+      mark.setAttribute('aria-label',task.label);
+      mark.onchange=()=>toggleTask(entry,task,mark);
+      const button=element('button',task.label);
+      button.type='button';
+      if(draft?.id===entry.note.id)button.setAttribute('aria-current','true');
+      button.onclick=()=>{if(canLeave())open(entry);};
+      row.append(mark,button);
+      group.append(row);
+    }
+    $('list').append(group);
+  }
+  const progress=new Intl.NumberFormat(language).format(completed)+' / '+new Intl.NumberFormat(language).format(matched);
+  $('browse-count').textContent=progress+' '+t('Completed').toLocaleLowerCase(language);
+  if(!count)listEmpty('No matching tasks');
+}
+
 function randomHex(size){return Array.from(crypto.getRandomValues(new Uint8Array(size)),byte=>byte.toString(16).padStart(2,'0')).join('');}
 function uuid(){const id=randomHex(16);return id.slice(0,8)+'-'+id.slice(8,12)+'-4'+id.slice(13,16)+'-8'+id.slice(17,20)+'-'+id.slice(20);}
 function blank(){return {id:uuid(),title:'',body:'',group:'',pinned:false,tags:[],contacts:[],media:[],deleted:false,purged:false};}
-function canLeave(){return !saving&&!recorder&&(!dirty||confirm(t('Discard unsaved changes?')));}
-function open(entry,fresh=false){
-  current=entry;
+function canLeave(){return !saving&&!recorder&&!recordingPending&&!uploading&&(!dirty||confirm(t('Discard unsaved changes?')));}
+
+function open(entry,fresh=false,showMobile=true){
+  current=entry||null;
   draft=entry?JSON.parse(JSON.stringify(entry.note)):fresh?blank():null;
   dirty=false;
+  if(fresh&&view==='group')draft.group=filter;
+  if(fresh&&view==='tag')draft.tags=[filter];
   form.hidden=!draft;
   $('empty').hidden=!!draft;
   if(draft){
     $('title').value=draft.title;body.value=draft.body;$('group').value=draft.group;$('tags').value=draft.tags.join(', ');
     $('pin').checked=draft.pinned;
-    $('delete').hidden=!entry||draft.deleted;$('restore').hidden=$('purge').hidden=!draft.deleted;$('save').hidden=draft.deleted;
-    for(const control of form.querySelectorAll('input:not([type=file]), textarea, .tools button'))control.disabled=draft.deleted;
-    renderPreview();renderCards();
-  }
+    if(showMobile)notebook.dataset.mobilePane='detail';
+  }else if(showMobile)notebook.dataset.mobilePane='list';
+  setEditing(fresh);
   renderList();
 }
+
+function setEditing(value){
+  editing=value;
+  form.dataset.editing=String(value);
+  $('editor-fields').hidden=!value;
+  $('reader-heading').hidden=value;
+  $('edit').hidden=value||!draft||draft.deleted;
+  $('cancel-edit').hidden=!value;
+  $('save').hidden=!value;
+  $('delete').hidden=value||!current||draft?.deleted;
+  $('restore').hidden=$('purge').hidden=!draft?.deleted;
+  renderDocumentHeading();
+  if(draft){renderPreview();renderCards();}
+}
+
+function renderDocumentHeading(){
+  if(!draft)return;
+  $('detail-heading').textContent=editing?t(dirty?'Unsaved changes':current?'Edit':'New note'):t(draft.deleted?'Trash':'Saved on server');
+  $('reader-title').textContent=draft.title||t('Untitled');
+  const meta=$('document-meta');
+  meta.replaceChildren();
+  if(draft.pinned){
+    const star=element('span','★');star.className='star';star.title=t('Pinned');meta.append(star);
+  }
+  for(const word of [draft.group,...draft.tags.map(value=>'#'+value)].filter(Boolean)){
+    const chip=element('span',word);chip.className='pill';meta.append(chip);
+  }
+  if(draft.modified){
+    const date=new Date(draft.modified), time=element('time',date.toLocaleDateString(language));
+    if(Number.isFinite(date.getTime())){time.dateTime=date.toISOString();meta.append(time);}
+  }
+}
+
 function snapshot(){
   return {...draft,title:$('title').value.trim(),body:body.value,group:$('group').value.trim(),
     tags:[...new Set($('tags').value.split(',').map(tag=>tag.trim().slice(0,48)).filter(Boolean))].slice(0,24),
     pinned:$('pin').checked,modified:Date.now()};
 }
+
+function saveRecord(note,base=''){
+  return request('/api/notes',{workspace,base,revision:randomHex(32),note});
+}
+
 async function save(change={}){
-  if(!draft||saving||recorder)return;
-  saving=true;
+  if(!draft||saving||recorder||recordingPending||uploading)return;
+  saving=true;generation++;
   const note={...snapshot(),...change};
-  const saveButton=$('save');saveButton.disabled=true;
   const controls=[...form.querySelectorAll('button:not(:disabled), input:not(:disabled), textarea:not(:disabled)')];
   for(const control of controls)control.disabled=true;
   try{
-    let record;
-    try{record=await request('/api/notes',{workspace,base:current?.revision||'',revision:randomHex(32),note});}
+    let record,conflict=false;
+    try{record=await saveRecord(note,current?.revision);}
     catch(error){
-      if(error.error!=='conflict'||note.deleted||note.purged)throw error;
-      record=await request('/api/notes',{workspace,base:'',revision:randomHex(32),
-        note:{...note,id:uuid(),title:(note.title+' (conflict)').slice(0,160)}});
+      if(error.error!=='conflict')throw error;
+      if(note.deleted||note.purged||current?.note.deleted){
+        if(error.current)notes.set(error.current.note.id,error.current);
+        open(error.current?.note.purged?null:error.current);
+        message('The note changed on another device. Review it and retry.',true);
+        return;
+      }
+      const suffix=' '+t('(conflict copy)');
+      const title=Array.from(note.title).slice(0,160-suffix.length).join('')+suffix;
+      record=await saveRecord({...note,id:uuid(),title});
       if(error.current)notes.set(error.current.note.id,error.current);
-      message('The note changed elsewhere. A copy of your edit was saved.');
+      conflict=true;
     }
     notes.set(record.note.id,record);
-    open(record.note.purged?null:record);
-    if(!status.textContent.includes(t('The note changed elsewhere. A copy of your edit was saved.')))message('Saved.');
-  }catch(error){message(error.message);}
+    if(change.deleted===false){view='all';filter='';$('query').value='';}
+    open(record.note.purged||change.deleted===true?null:record);
+    message(conflict?'The note changed elsewhere. A copy of your edit was saved.':'Saved.');
+  }catch(error){message(error.message,true);}
   finally{
-    for(const control of controls)if(!draft?.deleted||control.matches('#restore,#purge'))control.disabled=false;
-    saveButton.disabled=false;saving=false;
+    for(const control of controls)control.disabled=false;
+    saving=false;
   }
 }
+
+async function toggleTask(entry,task,mark,reader=false){
+  if(saving||editing||recorder||recordingPending||uploading){
+    mark.checked=task.done;
+    return;
+  }
+  saving=true;generation++;
+  mark.disabled=true;
+  try{
+    const original=entry.note.body;
+    const changed=original.slice(0,task.index)+(task.done?' ':'x')+original.slice(task.index+1);
+    const record=await saveRecord({...entry.note,body:changed,modified:Date.now()},entry.revision);
+    notes.set(record.note.id,record);
+    if(draft?.id===record.note.id)open(record,false,reader);
+    else renderList();
+    message('Saved.');
+  }catch(error){
+    if(error.current){
+      notes.set(error.current.note.id,error.current);
+      if(draft?.id===error.current.note.id)open(error.current.note.deleted?null:error.current,false,reader);
+      else renderList();
+    }
+    mark.checked=task.done;
+    message(error.error==='conflict'?'The task changed on another device. Check the latest version and try again.':error.message,true);
+  }finally{mark.disabled=false;saving=false;}
+}
+
+async function addTask(label){
+  if(!label||saving)return;
+  saving=true;generation++;
+  try{
+    const record=await saveRecord({...blank(),title:label,body:'- [ ] '+label,modified:Date.now()});
+    notes.set(record.note.id,record);
+    $('query').value='';
+    if($('task-filter').value==='done')$('task-filter').value='open';
+    open(record,false,false);
+    message('Saved.');
+  }catch(error){message(error.message,true);}
+  finally{saving=false;}
+}
+
 function safeLink(value){
   if(/[\s()[\]<>]/.test(value))return '';
   try{
@@ -207,7 +473,11 @@ function renderPreview(){
       const mark=element('input');mark.type='checkbox';mark.checked=match[1]!==' ';mark.disabled=!!draft?.deleted;
       mark.setAttribute('aria-label',match[2]||t('Checklist'));
       const index=offset+3;
-      mark.onchange=()=>{body.setRangeText(mark.checked?'x':' ',index,index+1,'preserve');dirty=true;renderPreview();};
+      mark.onchange=()=>{
+        if(!editing){toggleTask(current,{index,done:match[1]!==' '},mark,true);return;}
+        body.setRangeText(mark.checked?'x':' ',index,index+1,'preserve');
+        markDirty();
+      };
       row.append(mark);inline(row,match[2]);
     }else inline(row,line.startsWith('# ')?line.slice(2):line);
     preview.append(row);offset+=line.length+1;
@@ -215,6 +485,7 @@ function renderPreview(){
 }
 function renderCards(){
   const cards=$('cards');cards.replaceChildren();
+  $('attachments').hidden=!draft||!(draft.contacts.length||draft.media.length);
   if(!draft)return;
   for(const [key,items] of [['contacts',draft.contacts],['media',draft.media]]){
     items.forEach((item,index)=>{
@@ -222,7 +493,7 @@ function renderCards(){
       if(key==='contacts'){
         card.append(element('strong',item.name||t('Contact')));
         if(item.email)card.append(linked(item.email,'mailto:'+item.email));
-        if(item.phone)card.append(linked(item.phone,'tel:'+item.phone.replace(/[\s()]/g,'').replace(/\s/g,'')));
+        if(item.phone)card.append(linked(item.phone,'tel:'+item.phone.replace(/[\s()]/g,'')));
       }else{
         card.append(element('strong',item.name));
         const media=element(item.mime.startsWith('image/')?'img':'audio');
@@ -231,9 +502,9 @@ function renderCards(){
         else {media.controls=true;media.preload='none';}
         card.append(media);
       }
-      if(!draft.deleted){
-        const remove=element('button',t('Remove'));remove.type='button';
-        remove.onclick=()=>{items.splice(index,1);dirty=true;renderCards();};
+      if(editing){
+        const remove=element('button',t('Remove'));remove.type='button';remove.className='secondary';
+        remove.onclick=()=>{items.splice(index,1);markDirty();renderCards();};
         card.append(remove);
       }
       cards.append(card);
@@ -251,7 +522,7 @@ function promptFields(title,fields,onSave){
 }
 function insert(before,after=''){
   body.setRangeText(before+body.value.slice(body.selectionStart,body.selectionEnd)+after,body.selectionStart,body.selectionEnd,'end');
-  dirty=true;body.focus();renderPreview();
+  markDirty();body.focus();renderPreview();
 }
 for(const button of document.querySelectorAll('[data-format]')){
   button.onclick=()=>{
@@ -265,26 +536,29 @@ for(const button of document.querySelectorAll('[data-format]')){
   };
 }
 async function upload(file,mime=file?.type,name=file?.name){
-  if(!file||!draft||draft.media.length>=24)return;
+  if(!file||!editing||!draft||saving||uploading||draft.media.length>=24)return;
   mime=String(mime||'').split(';')[0];
   const types=['image/jpeg','image/png','image/webp','image/gif','audio/mpeg','audio/mp4','audio/aac','audio/ogg','audio/wav','audio/webm','audio/flac'];
   mime=({'audio/x-wav':'audio/wav','audio/x-m4a':'audio/mp4','audio/mp3':'audio/mpeg','application/ogg':'audio/ogg'})[mime]||mime;
   if(!file.size||file.size>16*1024*1024||!types.includes(mime)){message('This file is unsupported or exceeds 16 MB.');return;}
-  const target=draft;message('Uploading…');
+  const target=draft;uploading=true;message('Uploading…');
   try{
     const item=await request('/api/attachments',file,mime);
     if(draft!==target)return;
     draft.media.push({id:item.id,mime,size:file.size,name:(name||'Audio').replace(/[\/\\\x00-\x1f]/g,'_').slice(0,140)});
-    dirty=true;renderCards();message('');
-  }catch(error){message(error.message);}
+    markDirty();renderCards();message('');
+  }catch(error){message(error.message,true);}
+  finally{uploading=false;}
 }
 for(const action of ['image','photo','audio']){
   $(action).onclick=()=>$(action+'-file').click();
   $(action+'-file').onchange=event=>{const input=event.currentTarget;upload(input.files[0]);input.value='';};
 }
 $('record').onclick=async()=>{
-  if(recorder){recorder.stop();return;}
+  if(recorder){if(recorder.state==='recording')recorder.stop();return;}
+  if(!editing||saving||uploading||recordingPending)return;
   if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){message('Recording requires HTTPS and microphone access. You can import an audio file.');return;}
+  recordingPending=true;
   try{
     const stream=await navigator.mediaDevices.getUserMedia({audio:true});
     const chunks=[];
@@ -299,24 +573,140 @@ $('record').onclick=async()=>{
     };
     source.start();const timer=setTimeout(()=>{if(source.state==='recording')source.stop();},180000);
     $('record').textContent=t('Stop recording');message('Recording…');
-  }catch(_error){message('Recording requires HTTPS and microphone access. You can import an audio file.');}
+  }catch(_error){message('Recording requires HTTPS and microphone access. You can import an audio file.',true);}
+  finally{recordingPending=false;}
 };
 $('contact').onclick=()=>promptFields('Contact',[['Name',120],['Email',254],['Phone',40]],(name,email,phone)=>{
-  if(draft.contacts.length<24&&(name||email||phone)){draft.contacts.push({name,email,phone});dirty=true;renderCards();}
+  if(draft.contacts.length<24&&(name||email||phone)){draft.contacts.push({name,email,phone});markDirty();renderCards();}
 });
+
+function markDirty(){
+  if(!dirty){dirty=true;renderDocumentHeading();}
+}
+
+function setNav(open){
+  notebook.dataset.nav=open?'open':'closed';
+  $('nav-toggle').setAttribute('aria-expanded',String(open));
+}
+
+function applyAppearance(){
+  const theme=$('theme').value;
+  document.documentElement.dataset.theme=theme==='system'?(darkSystem.matches?'dark':'light'):theme;
+  document.documentElement.dataset.density=$('density').value;
+}
+
+function scheduleRefresh(){
+  clearInterval(refreshTimer);
+  const seconds=Number($('refresh-rate').value);
+  if(seconds>0)refreshTimer=setInterval(()=>{if(!document.hidden&&!editing)load();},seconds*1000);
+}
+
+async function readStorage(){
+  $('free-space').textContent='—';
+  try{
+    const {freeBytes}=await request('/api/storage');
+    if(Number.isFinite(freeBytes)&&freeBytes>=0){
+      const large=freeBytes>=1e9;
+      $('free-space').textContent=new Intl.NumberFormat(language,{
+        style:'unit',unit:large?'gigabyte':'megabyte',maximumFractionDigits:1
+      }).format(freeBytes/(large?1e9:1e6));
+    }
+  }catch(_ignored){}
+}
+
+function showSettings(section=settingsSection){
+  settingsSection=section;
+  for(const button of $('settings-nav').querySelectorAll('[data-section]')){
+    if(button.dataset.section===section)button.setAttribute('aria-current','true');
+    else button.removeAttribute('aria-current');
+  }
+  for(const panel of document.querySelectorAll('[data-panel]'))panel.hidden=panel.dataset.panel!==section;
+  setNav(false);
+  notebook.hidden=true;
+  $('settings').hidden=false;
+  $('new').hidden=true;
+  $('nav-toggle').hidden=true;
+  if(section==='storage')readStorage();
+}
+
+function closeSettings(){
+  $('settings').hidden=true;
+  notebook.hidden=false;
+  $('new').hidden=false;
+  $('nav-toggle').hidden=false;
+  $('settings-open').focus();
+}
+
+for(const node of document.querySelectorAll('[data-icon]'))node.prepend(icon(node.dataset.icon));
+for(const [id,pref,fallback,onChange] of [
+  ['theme','notes-theme','light',applyAppearance],
+  ['density','notes-density','comfortable',applyAppearance],
+  ['refresh-rate','notes-refresh','12',scheduleRefresh],
+  ['sort','notes-sort','recent',renderList]
+]){
+  const select=$(id), value=localStorage.getItem(pref);
+  select.value=Array.from(select.options).some(option=>option.value===value)?value:fallback;
+  select.onchange=()=>{localStorage.setItem(pref,select.value);onChange();};
+}
+darkSystem.addEventListener('change',applyAppearance);
+applyAppearance();
+scheduleRefresh();
 $('new').disabled=true;
-$('new').onclick=()=>{if(canLeave()){trash=false;open(null,true);$('title').focus();}};
-$('active').onclick=()=>{if(canLeave()){trash=false;open(null);}};
-$('trash').onclick=()=>{if(canLeave()){trash=true;open(null);}};
-for(const name of ['query','group-filter','tag-filter'])$(name).oninput=renderList;
-form.oninput=event=>{
-  if(['title','body','group','tags','pin'].includes(event.target.id)){dirty=true;renderPreview();}
+$('new').onclick=()=>{
+  if(!canLeave())return;
+  if(view==='tasks'){
+    if(editing)open(current,false,false);
+    promptFields('New task',[['Task',140]],addTask);
+    return;
+  }
+  if(view==='trash'||view==='pinned'){view='all';filter='';$('query').value='';}
+  open(null,true);
+  $('title').focus();
 };
-form.onsubmit=event=>{event.preventDefault();save();};
+$('nav-toggle').onclick=()=>setNav(notebook.dataset.nav!=='open');
+$('back').onclick=()=>{
+  if(canLeave()){
+    if(editing)open(current,false,false);
+    notebook.dataset.mobilePane='list';
+  }
+};
+$('edit').onclick=()=>{if(!saving&&draft&&!draft.deleted){setEditing(true);$('title').focus();}};
+$('cancel-edit').onclick=()=>{if(canLeave())open(current);};
+$('query').oninput=renderList;
+$('task-filter').onchange=renderList;
+$('refresh').onclick=$('settings-sync').onclick=()=>load(true);
+for(const button of $('settings-nav').querySelectorAll('[data-section]'))button.onclick=()=>showSettings(button.dataset.section);
+$('settings-open').onclick=()=>showSettings();
+$('settings-close').onclick=closeSettings;
+form.oninput=event=>{
+  if(editing&&['title','body','group','tags','pin'].includes(event.target.id)){
+    markDirty();
+    if(event.target.id==='body')renderPreview();
+  }
+};
+form.onsubmit=event=>{event.preventDefault();if(editing)save();};
 $('delete').onclick=()=>save({deleted:true});
-$('restore').onclick=()=>{trash=false;save({deleted:false});};
+$('restore').onclick=()=>save({deleted:false});
 $('purge').onclick=()=>{if(confirm(t('Delete this note permanently?')))save({purged:true});};
-$('language').onchange=()=>{language=$('language').value;localStorage.setItem('notes-language',language);applyLanguage();};
-window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue='';}});
-setInterval(()=>{if(!document.hidden&&!dirty)load();},12000);
-applyLanguage();message('Loading…');status.dataset.offline='1';load();
+$('language').onchange=()=>{
+  language=$('language').value;
+  localStorage.setItem('notes-language',language);
+  applyLanguage();
+  if(settingsSection==='storage')readStorage();
+};
+document.addEventListener('keydown',event=>{
+  if(dialog.open)return;
+  if(event.key==='Escape'){
+    if(!$('settings').hidden)closeSettings();
+    else if(notebook.dataset.nav==='open')setNav(false);
+  }else if(event.key.toLowerCase()==='k'&&(event.ctrlKey||event.metaKey)&&$('settings').hidden){
+    event.preventDefault();
+    if(narrow.matches&&notebook.dataset.mobilePane==='detail'&&!editing)notebook.dataset.mobilePane='list';
+    $('query').focus();
+  }
+});
+window.addEventListener('beforeunload',event=>{
+  if(dirty||recordingPending||recorder||uploading){event.preventDefault();event.returnValue='';}
+});
+applyLanguage();
+load();

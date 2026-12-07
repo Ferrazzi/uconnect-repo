@@ -76,6 +76,10 @@ class NotebookTests(unittest.TestCase):
                 response = client.getresponse()
                 self.assertEqual(response.status, 403)
                 response.read()
+                client.request("GET", "/api/storage", headers={"X-UConnect-Client": "1"})
+                response = client.getresponse()
+                self.assertEqual(response.status, 200)
+                self.assertGreaterEqual(json.load(response)["freeBytes"], 0)
                 headers = {"Content-Type": "image/png", "X-UConnect-Client": "1"}
                 client.request("POST", "/api/attachments", PNG, headers)
                 response = client.getresponse()
