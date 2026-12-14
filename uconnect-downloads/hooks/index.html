@@ -35,6 +35,7 @@
     <button type="button" data-filter="all" aria-pressed="true" data-icon="queue"><span data-i18n>Queue</span><small aria-hidden="true"></small></button>
     <button type="button" data-filter="active" aria-pressed="false" data-icon="down"><span data-i18n>Active</span><small aria-hidden="true"></small></button>
     <button type="button" data-filter="paused" aria-pressed="false" data-icon="pause"><span data-i18n>Paused</span><small aria-hidden="true"></small></button>
+    <button type="button" data-filter="waiting" aria-pressed="false" data-icon="warning"><span data-i18n>Action required</span><small aria-hidden="true"></small></button>
     <button type="button" data-filter="done" aria-pressed="false" data-icon="check"><span data-i18n>Completed</span><small aria-hidden="true"></small></button>
     <button type="button" data-filter="failed" aria-pressed="false" data-icon="warning"><span data-i18n>Errors</span><small aria-hidden="true"></small></button>
     <div class="rates">
@@ -160,6 +161,20 @@
   <div class="bar"><h2 id="files-title" data-i18n>Download files</h2><button id="files-close" class="secondary" type="button" data-i18n>Close</button></div>
   <p id="files-name"></p><p id="files-status" role="status"></p><ul id="files-list" class="file-list"></ul>
   <div class="bar"><button id="files-prev" class="secondary" type="button" data-i18n>Previous</button><button id="files-next" class="secondary" type="button" data-i18n>Next</button></div>
+</dialog>
+<dialog id="browser-dialog" aria-labelledby="browser-title">
+  <div class="bar"><h2 id="browser-title" data-i18n>Continue in browser</h2><button id="browser-close" class="secondary" type="button" data-i18n>Close</button></div>
+  <p data-i18n>Open the site and complete any verification there. Then paste the direct download link or select the file you downloaded.</p>
+  <a id="browser-link" class="disk-link" target="_blank" rel="noopener noreferrer" data-i18n hidden>Open site</a>
+  <form id="browser-form">
+    <label for="browser-direct-url" data-i18n>Direct download link</label>
+    <input id="browser-direct-url" type="url" maxlength="8192" required autocomplete="off" spellcheck="false">
+    <div><button id="browser-continue" type="submit" data-i18n>Resume on Umbrel</button></div>
+    <label for="browser-file" data-i18n>File downloaded in the browser</label>
+    <input id="browser-file" type="file">
+    <div><button id="browser-import" type="button" class="secondary" data-i18n>Send file to Umbrel</button></div>
+  </form>
+  <p id="browser-status" role="status"></p>
 </dialog>
 </body>
 </html>

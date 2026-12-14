@@ -12,6 +12,48 @@ import service
 
 
 class QueueTests(unittest.TestCase):
+    def test_browser_verification_retains_job_and_preserves_ordinary_html(self):
+        def finish_http(queue, identity, status, headers, body):
+            with queue.db() as db:
+                db.execute("UPDATE jobs SET status='running' WHERE id=?", (identity,))
+                task = db.execute("SELECT * FROM jobs WHERE id=?", (identity,)).fetchone()
+            response = io.BytesIO(body)
+            response.status = status
+            response.getheader = lambda key, default="": headers.get(key, default)
+            with patch.object(service, "open_url", return_value=(response, response, service.clean_url(task["url"]))):
+                queue.download(task)
+
+        with tempfile.TemporaryDirectory() as work:
+            root = pathlib.Path(work)
+            (root / "Files").mkdir()
+            queue = service.Queue(root / "state.db", root, start=False)
+            queue.save_settings({**queue.settings(), "download_subfolder": "Files"})
+            original = "https://example.com/download.zip"
+            identity = queue.add(original)
+            finish_http(queue, identity, 403, {"CF-Mitigated": "challenge"}, b"verification page")
+            self.assertEqual(queue.jobs()[0]["error"], "verification_required")
+            self.assertEqual(queue.jobs()[0]["status"], "waiting")
+            self.assertNotIn("url", queue.jobs()[0])
+            self.assertEqual(queue.files(identity), {"metadata_ready": False, "files": []})
+            self.assertFalse((root / "Files" / "download.zip").exists())
+            queue = service.Queue(root / "state.db", root, start=False)
+            self.assertEqual(queue.browser_url(identity), original)
+            queue.continue_download(identity, "https://example.com/verified.html")
+            body = b"<html>ordinary page</html>" * 1000
+            finish_http(queue, identity, 200, {"Content-Type": "text/html", "Content-Length": str(len(body))}, body)
+            self.assertEqual((root / "Files" / "verified.html").read_bytes(), body)
+            self.assertEqual(queue.jobs()[0]["id"], identity)
+            self.assertEqual(queue.jobs()[0]["status"], "completed")
+            mega = queue.add("https://mega.nz/file/example#fixture")
+            finish_http(queue, mega, 200, {"Content-Type": "text/html"}, b"<html>download page</html>")
+            self.assertEqual(queue.browser_url(mega), "https://mega.nz/file/example#fixture")
+            with self.assertRaisesRegex(service.DownloadError, "incomplete"):
+                queue.import_file(mega, "Browser file.zip", 10, io.BytesIO(b"short"))
+            self.assertEqual(list(queue.parts.glob("*.upload")), [])
+            queue.import_file(mega, "Browser file.zip", 7, io.BytesIO(b"fixture"))
+            self.assertEqual((root / "Files" / "Browser file.zip").read_bytes(), b"fixture")
+            self.assertEqual(next(row for row in queue.jobs() if row["id"] == mega)["status"], "completed")
+
     def test_dashboard_defaults_to_english_and_saves_locale_independently(self):
         with tempfile.TemporaryDirectory() as work:
             root = pathlib.Path(work)
@@ -120,6 +162,31 @@ class QueueTests(unittest.TestCase):
                 response = connection.getresponse()
                 self.assertEqual(response.status, 200)
                 self.assertEqual(json.load(response)["files"][0]["name"], "fixture.zip")
+                browser_path = "/api/jobs/" + id_
+                with server.queue.db() as db:
+                    db.execute("UPDATE jobs SET status='waiting' WHERE id=?", (id_,))
+                connection.request("GET", browser_path + "/browser")
+                response = connection.getresponse()
+                self.assertEqual(response.status, 403)
+                response.read()
+                connection.request("GET", browser_path + "/browser", headers=headers)
+                response = connection.getresponse()
+                self.assertEqual(json.load(response)["url"], "https://example.com/fixture.zip")
+                connection.request("POST", browser_path + "/continue", json.dumps({"url": "https://example.com/real.zip"}), headers)
+                response = connection.getresponse()
+                self.assertEqual(response.status, 200)
+                response.read()
+                self.assertEqual(server.queue.jobs()[0]["status"], "queued")
+                with server.queue.db() as db:
+                    db.execute("UPDATE jobs SET status='waiting' WHERE id=?", (id_,))
+                connection.request("POST", browser_path + "/import?name=Browser+file.zip", b"verified",
+                                   {**headers, "Content-Type": "application/octet-stream"})
+                response = connection.getresponse()
+                self.assertEqual(response.status, 200)
+                response.read()
+                self.assertEqual((root / "Browser file.zip").read_bytes(), b"verified")
+                with server.queue.db() as db:
+                    db.execute("UPDATE jobs SET status='waiting' WHERE id=?", (id_,))
                 connection.request("POST", "/api/settings", json.dumps(service.DEFAULT_SETTINGS), headers)
                 response = connection.getresponse()
                 self.assertEqual(response.status, 200)

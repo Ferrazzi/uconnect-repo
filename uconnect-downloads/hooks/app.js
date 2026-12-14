@@ -4,10 +4,11 @@ const upload=document.getElementById('torrent'), compose=document.getElementById
 const $=id=>document.getElementById(id);
 const message=$('message'), jobs=$('jobs'), dashboard=$('dashboard');
 const states={queued:'Queued',running:'Downloading',paused:'Paused',completed:'Finished',failed:'Error',cancelled:'Cancelled',
-  seeding:'Seeding',metadata:'Finding metadata',checking:'Checking files'};
-const groups={active:['queued','running','seeding','metadata','checking'],paused:['paused'],done:['completed','seeding'],failed:['failed']};
+  seeding:'Seeding',metadata:'Finding metadata',checking:'Checking files',waiting:'Action required'};
+const groups={active:['queued','running','seeding','metadata','checking'],paused:['paused'],waiting:['waiting'],done:['completed','seeding'],failed:['failed']};
 const actions={queued:[['pause','Pause'],['cancel','Cancel']],running:[['pause','Pause'],['cancel','Cancel']],
   paused:[['resume','Resume'],['cancel','Cancel']],failed:[['retry','Retry'],['forget','Remove from history']],
+  waiting:[['browser','Continue in browser'],['cancel','Cancel']],
   completed:[['forget','Remove from history']],cancelled:[['forget','Remove from history']],
   seeding:[['pause','Stop seeding'],['forget','Remove from history']],
   metadata:[['pause','Pause'],['cancel','Cancel']],checking:[['pause','Pause'],['cancel','Cancel']]};
@@ -17,6 +18,8 @@ const errors={torrent_engine_unavailable:'The torrent engine is unavailable. Dir
   invalid_folder:'Use a relative path to an existing writable subfolder.',
   invalid_settings:'Check the values you entered.',settings_changed:'Settings changed on the server. Close and reopen this screen.',
   job_not_found:'The download was removed.',
+  invalid_state:'The download changed. Refresh the queue and try again.',
+  invalid_url:'Enter a valid HTTP or HTTPS download link.',
   auth_required:'Sign in with your UConnect account to continue.',
   invalid_credentials:'Invalid UConnect username or password.',
   invalid_access_settings:'Check your username and try again.',
@@ -34,6 +37,9 @@ const narrow=matchMedia('(max-width:710px)');
 const shortcuts=Array.from(document.querySelectorAll('.sidebar [data-filter]'));
 const search=document.getElementById('queue-search');
 const settingsDialog=document.getElementById('settings-dialog'), filesDialog=document.getElementById('files-dialog');
+const browserDialog=$('browser-dialog'), browserLink=$('browser-link'), browserStatus=$('browser-status');
+const browserForm=$('browser-form'), directLink=$('browser-direct-url'), browserFile=$('browser-file');
+let browserJob=null;
 const settingsForm=document.getElementById('settings-form'), settingsStatus=document.getElementById('settings-status');
 const accessForm=document.getElementById('access-form'), accessStatus=document.getElementById('access-status');
 const accessUser=document.getElementById('access-user'), accessPassword=document.getElementById('access-password');
@@ -64,7 +70,12 @@ async function api(path,body) {
   const headers={'X-UConnect-Client':'1'};
   if(sentToken)headers.Authorization='Bearer '+sentToken;
   const options={headers,redirect:'error',cache:'no-store'};
-  if(body!==undefined){options.method='POST';options.body=JSON.stringify(body);headers['Content-Type']='application/json'}
+  if(body!==undefined){
+    options.method='POST';
+    const file=body instanceof Blob;
+    options.body=file?body:JSON.stringify(body);
+    headers['Content-Type']=file?'application/octet-stream':'application/json';
+  }
   const response=await fetch(path,options);
   if(!response.ok){
     const data=await response.json().catch(()=>({}));
@@ -88,6 +99,7 @@ function lockQueue(){
   connectionStatus('offline','Sign in');
   if(filesDialog.open)filesDialog.close();
   if(folderDialog.open)folderDialog.close();
+  if(browserDialog.open)browserDialog.close();
 }
 async function loadAccess(){
   try{
@@ -141,7 +153,7 @@ function connectionStatus(state,label){
   $('connection').title=t(label);
 }
 
-const categories={all:'Queue',active:'Active',paused:'Paused',done:'Completed',failed:'Errors'};
+const categories={all:'Queue',active:'Active',paused:'Paused',waiting:'Action required',done:'Completed',failed:'Errors'};
 const jobBytes=job=>bytes(job.received||0)+(job.total?' / '+bytes(job.total):'');
 const jobStatus=job=>t(states[job.status]||job.status);
 const matchesFilter=(job,key)=>key==='all'||groups[key].includes(job.status);
@@ -194,7 +206,7 @@ function jobRow(job){
   button.setAttribute('aria-current',String(job.id===selectedJob));
   dot.dataset.state=job.status;
   dot.setAttribute('aria-hidden','true');
-  dot.append(icon({completed:'check',paused:'pause',failed:'warning',seeding:'up',cancelled:'close'}[job.status]||'down'));
+  dot.append(icon({completed:'check',paused:'pause',failed:'warning',waiting:'warning',seeding:'up',cancelled:'close'}[job.status]||'down'));
   const copy=element('span',undefined,'job-copy'), meta=element('span',undefined,'job-meta');
   copy.append(element('strong',job.name));
   meta.append(element('span',jobStatus(job)),element('span',jobBytes(job)));
@@ -221,6 +233,9 @@ function renderDetail(){
   state.dataset.state=job.status;
   labels.append(state,element('span',(job.kind||'HTTP').toUpperCase(),'pill'));
   detail.append(labels,element('h2',job.name,'detail-title'));
+  if(job.status==='waiting')detail.append(element('p',t(job.error==='verification_required'
+    ?'The site requests verification. Complete it in your browser.'
+    :'This link opens a download page on the provider’s site.')));
   const progress=element('div',undefined,'detail-progress'), pace=element('div',undefined,'bar');
   pace.append(element('span',jobBytes(job)));
   if(job.total>0){pace.append(element('span',percentage(job.received/job.total)));progress.append(pace,progressBar(job));}
@@ -235,11 +250,13 @@ function renderDetail(){
   }
   detail.append(summary);
   const buttons=element('div',undefined,'actions');
-  for(const [action,label] of [...(actions[job.status]||[]),['files','Files']]){
+  const available=[...(actions[job.status]||[])];
+  if(job.status!=='waiting')available.push(['files','Files']);
+  for(const [action,label] of available){
     const button=element('button',t(label));
     button.type='button';
     button.dataset.focus=job.id+'-'+action;
-    if(!['pause','resume','retry'].includes(action))button.className='secondary';
+    if(!['pause','resume','retry','browser'].includes(action))button.className='secondary';
     if(action==='cancel')button.classList.add('danger');
     button.disabled=actionInFlight;
     button.onclick=()=>operate(job,action);
@@ -251,6 +268,7 @@ function renderDetail(){
 async function operate(job,action){
   if(actionInFlight)return;
   if(action==='files'){openFiles(job);return;}
+  if(action==='browser'){openBrowserStep(job);return;}
   if(action==='cancel'&&!confirm(t('Cancel this download?')))return;
   actionInFlight=true;
   renderDetail();
@@ -260,6 +278,53 @@ async function operate(job,action){
   }catch(e){message.textContent=e.message;}
   finally{actionInFlight=false;renderDetail();}
 }
+
+async function openBrowserStep(job){
+  browserJob=job;
+  browserForm.reset();browserLink.hidden=true;
+  browserLink.removeAttribute('href');
+  browserStatus.textContent=t('Loading…');
+  browserDialog.showModal();
+  try{
+    const data=await api('/api/jobs/'+job.id+'/browser');
+    if(!browserDialog.open||browserJob!==job)return;
+    const target=new URL(data.url);
+    if(!['http:','https:'].includes(target.protocol)||target.username||target.password)throw Error(t('The operation failed.'));
+    browserLink.href=target.href;browserLink.hidden=false;
+    browserStatus.textContent='';
+  }catch(e){if(browserDialog.open&&browserJob===job)browserStatus.textContent=e.message;}
+}
+
+async function finishBrowserStep(action){
+  if(!browserJob||actionInFlight)return;
+  const file=browserFile.files[0];
+  const link=directLink.value.trim();
+  if(action==='import'&&!file){browserStatus.textContent=t('Choose the file downloaded from the site.');browserFile.focus();return;}
+  if(action==='continue'&&(!directLink.reportValidity()||!link))return;
+  const job=browserJob;
+  const path='/api/jobs/'+job.id+'/'+action;
+  actionInFlight=true;
+  $('browser-continue').disabled=$('browser-import').disabled=true;
+  browserStatus.textContent=t(action==='import'?'Sending file to Umbrel…':'Loading…');
+  try{
+    if(action==='import')await api(path+'?'+new URLSearchParams({name:file.name}),file);
+    else await api(path,{url:link});
+    if(browserDialog.open&&browserJob===job){
+      filter='all';selectedJob=job.id;
+      browserDialog.close();
+    }
+    await refresh();
+  }catch(e){if(browserDialog.open&&browserJob===job)browserStatus.textContent=e.message;}
+  finally{
+    actionInFlight=false;
+    $('browser-continue').disabled=$('browser-import').disabled=false;
+    renderDetail();
+  }
+}
+browserDialog.addEventListener('close',()=>{browserJob=null;browserForm.reset();browserLink.removeAttribute('href');});
+$('browser-close').onclick=()=>browserDialog.close();
+browserForm.onsubmit=event=>{event.preventDefault();finishBrowserStep('continue');};
+$('browser-import').onclick=()=>finishBrowserStep('import');
 
 async function openSettingsSection(section){
   const request=++settingsRequest;

@@ -4,6 +4,7 @@ import base64
 from email.message import Message
 import http.client
 import ipaddress
+import itertools
 import json
 import math
 import os
@@ -34,10 +35,31 @@ DEFAULT_SETTINGS = {"download_subfolder": "", "temporary_subfolder": "", "downlo
                     "upload_limit": 0, "active_torrents": 4, "seed_ratio": 1.0, "revision": 0}
 FILE_PAGE_SIZE = 80
 FOLDER_PAGE_SIZE = 100
+PAGE_INSPECTION_BYTES = 16 * 1024
+JOB_ID = r"[a-f0-9]{32}"
+CAPTCHA_WIDGET = re.compile(rb"(?:class|id)\s*=\s*['\"][^'\"]*\b(?:g-recaptcha|h-captcha|cf-turnstile)\b")
 
 
 class DownloadError(Exception):
     pass
+
+
+def browser_step(response, url):
+    if response.getheader("CF-Mitigated", "").lower() == "challenge":
+        return "verification_required", b""
+    content_type = response.getheader("Content-Type", "").split(";", 1)[0].strip().lower()
+    disposition = response.getheader("Content-Disposition", "").split(";", 1)[0].strip().lower()
+    if content_type not in ("text/html", "application/xhtml+xml") or disposition == "attachment":
+        return "", b""
+    if response.status not in (200, 401, 403, 429, 503):
+        return "", b""
+    prefix = response.read(PAGE_INSPECTION_BYTES)
+    lower = prefix.lower()
+    if CAPTCHA_WIDGET.search(lower) or b"/cdn-cgi/challenge-platform/" in lower:
+        return "verification_required", b""
+    if url is not None and url.hostname in ("mega.nz", "www.mega.nz", "mega.io", "www.mega.io"):
+        return "browser_required", b""
+    return "", prefix
 
 
 def folder_component(part):
@@ -175,6 +197,9 @@ class Queue:
             db.execute("CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY, data TEXT NOT NULL)")
             db.execute("UPDATE jobs SET status='queued' WHERE status='running'")
         if start:
+            for part in self.parts.glob("*.upload"):
+                if re.fullmatch(JOB_ID + "-" + JOB_ID + r"\.upload", part.name):
+                    part.unlink(missing_ok=True)
             threading.Thread(target=self.worker, daemon=True).start()
 
     @contextlib.contextmanager
@@ -233,10 +258,13 @@ class Queue:
 
     def files(self, identity):
         with self.db() as db:
-            row = db.execute("SELECT name,received,total FROM jobs WHERE id=?", (identity,)).fetchone()
+            row = db.execute("SELECT name,received,total,status FROM jobs WHERE id=?", (identity,)).fetchone()
         if row is None:
             raise DownloadError("job_not_found")
-        return {"metadata_ready": True, "files": [{**dict(row), "wanted": True}]}
+        data = dict(row)
+        if data.pop("status") == "waiting":
+            return {"metadata_ready": False, "files": []}
+        return {"metadata_ready": True, "files": [{**data, "wanted": True}]}
 
     def folder_choices(self, kind, path, offset):
         mounts = {"downloads": self.root, "temporary": self.temporary_root}
@@ -272,7 +300,7 @@ class Queue:
         transitions = {
             "pause": (("queued", "running"), "paused"),
             "resume": (("paused",), "queued"),
-            "cancel": (("queued", "running", "paused", "failed"), "cancelled"),
+            "cancel": (("queued", "running", "paused", "failed", "waiting"), "cancelled"),
             "retry": (("failed",), "queued"),
             "forget": (("completed", "cancelled", "failed"), None),
         }
@@ -290,6 +318,59 @@ class Queue:
             (self.parts / id_).unlink(missing_ok=True)
         with self.signal:
             self.signal.notify()
+
+    def browser_job(self, identity, db):
+        row = db.execute("SELECT * FROM jobs WHERE id=?", (identity,)).fetchone()
+        if row is None:
+            raise DownloadError("job_not_found")
+        if row["status"] != "waiting":
+            raise DownloadError("invalid_state")
+        return row
+
+    def browser_url(self, identity):
+        with self.db() as db:
+            return self.browser_job(identity, db)["url"]
+
+    def continue_download(self, identity, url):
+        parsed = clean_url(url)
+        name = filename(urllib.parse.unquote(parsed.path.rsplit("/", 1)[-1]))
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            self.browser_job(identity, db)
+            db.execute("UPDATE jobs SET status='queued',url=?,name=?,error='',etag='',received=0,total=0 WHERE id=?",
+                       (parsed.geturl(), name, identity))
+        with self.signal:
+            self.signal.notify()
+
+    def import_file(self, identity, name, size, source):
+        if not name or len(name.encode("utf-8")) > 1024 or not 0 <= size <= MAX_BYTES:
+            raise DownloadError("invalid_request")
+        with self.db() as db:
+            original = self.browser_job(identity, db)
+        part = self.parts / (identity + "-" + uuid.uuid4().hex + ".upload")
+        try:
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+            with os.fdopen(os.open(part, flags, 0o600), "wb") as target:
+                remaining = size
+                while remaining:
+                    chunk = source.read(min(remaining, PART_SIZE))
+                    if not chunk:
+                        raise DownloadError("incomplete")
+                    target.write(chunk)
+                    remaining -= len(chunk)
+                target.flush()
+                os.fsync(target.fileno())
+            with self.db() as db:
+                db.execute("BEGIN IMMEDIATE")
+                current = self.browser_job(identity, db)
+                if current["url"] != original["url"]:
+                    raise DownloadError("invalid_state")
+                output_name = self.publish(part, filename(name), subfolder(self.root, current["destination"]))
+                db.execute("UPDATE jobs SET status='completed',name=?,total=?,received=?,error='',etag='' WHERE id=?",
+                           (output_name, size, size, identity))
+            (self.parts / identity).unlink(missing_ok=True)
+        finally:
+            part.unlink(missing_ok=True)
 
     def worker(self):
         while True:
@@ -321,14 +402,19 @@ class Queue:
         headers = {"Accept-Encoding": "identity", "User-Agent": "UConnect Download"}
         if size:
             headers.update({"Range": f"bytes={size}-", "If-Range": task["etag"]})
-        connection, response, _ = open_url(task["url"], headers)
+        connection, response, final_url = open_url(task["url"], headers)
         try:
             if response.status == 416 and size:
                 size = 0
                 connection.close()
                 headers.pop("Range")
                 headers.pop("If-Range")
-                connection, response, _ = open_url(task["url"], headers)
+                connection, response, final_url = open_url(task["url"], headers)
+            reason, prefix = browser_step(response, final_url)
+            if reason:
+                with self.db() as db:
+                    db.execute("UPDATE jobs SET status='waiting',error=? WHERE id=? AND status='running'", (reason, id_))
+                return
             if response.status not in (200, 206):
                 raise DownloadError(f"http_{response.status}")
             if response.status == 206:
@@ -354,14 +440,12 @@ class Queue:
             sample_time = time.monotonic()
             sample_size = size
             with os.fdopen(os.open(part, flags | getattr(os, "O_NOFOLLOW", 0), 0o600), "wb") as target:
-                while True:
+                chunks = itertools.chain((prefix,) if prefix else (), iter(lambda: response.read(PART_SIZE), b""))
+                for chunk in chunks:
                     with self.db() as db:
                         row = db.execute("SELECT status FROM jobs WHERE id=?", (id_,)).fetchone()
                     if not row or row["status"] != "running":
                         return
-                    chunk = response.read(PART_SIZE)
-                    if not chunk:
-                        break
                     size += len(chunk)
                     if size > MAX_BYTES:
                         raise DownloadError("file_too_large")
@@ -489,6 +573,10 @@ class Handler(BaseHTTPRequestHandler):
                 offset = int(query.get("offset", ["0"])[0])
                 self.output(200, self.server.queue.folder_choices(kind, path, offset))
                 return
+            browser = re.fullmatch(rf"/api/jobs/({JOB_ID})/browser", url.path)
+            if browser:
+                self.output(200, {"url": self.server.queue.browser_url(browser.group(1))})
+                return
             detail = re.fullmatch(r"/api/jobs/([a-f0-9]{32}|t-[a-f0-9]{40})/files", url.path)
             if detail:
                 identity = detail.group(1)
@@ -532,6 +620,20 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     self.output(201, {"id": self.add_job(value)})
                 return
+            url = urllib.parse.urlsplit(self.path)
+            completion = re.fullmatch(rf"/api/jobs/({JOB_ID})/(continue|import)", url.path)
+            if completion:
+                identity, action = completion.groups()
+                if action == "continue":
+                    self.server.queue.continue_download(identity, self.json_body(32768).get("url"))
+                else:
+                    if self.headers.get_content_type() != "application/octet-stream":
+                        raise DownloadError("invalid_request")
+                    name = urllib.parse.parse_qs(url.query).get("name", [""])[0]
+                    self.connection.settimeout(30)
+                    self.server.queue.import_file(identity, name, int(self.headers.get("Content-Length", "-1")), self.rfile)
+                self.output(200, {"ok": True})
+                return
             match = re.fullmatch(r"/api/jobs/([a-f0-9]{32}|t-[a-f0-9]{40})/(pause|resume|cancel|retry|forget)", self.path)
             if not match:
                 self.output(404, {"error": "not_found"})
@@ -554,7 +656,7 @@ class Handler(BaseHTTPRequestHandler):
                          "too_many_attempts": 429, "settings_changed": 409}.get(code, 400), {"error": code})
         elif isinstance(error, (DownloadError, TorrentError)):
             code = str(error)
-            self.output({"job_not_found": 404, "settings_changed": 409}.get(code, 400), {"error": code})
+            self.output({"job_not_found": 404, "settings_changed": 409, "invalid_state": 409}.get(code, 400), {"error": code})
         elif isinstance(error, ValueError):
             self.output(400, {"error": "invalid_request"})
         else:

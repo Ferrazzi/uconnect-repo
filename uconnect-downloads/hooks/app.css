@@ -64,7 +64,7 @@ button[data-icon],.disk-link {display:inline-flex;align-items:center;justify-con
 .job-meta {margin-top:4px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:3px 6px;font-size:12px;color:var(--muted)}
 .dot {display:grid;place-items:center;flex:none;width:30px;height:30px;background:var(--selection);color:var(--violet);border-radius:9px;font-weight:750}
 .dot[data-state=completed],.dot[data-state=seeding] {background:var(--green-bg);color:var(--green)}
-.dot[data-state=failed],.dot[data-state=cancelled],.dot[data-state=paused] {background:var(--warn-bg);color:var(--warn)}
+.dot[data-state=failed],.dot[data-state=cancelled],.dot[data-state=paused],.dot[data-state=waiting] {background:var(--warn-bg);color:var(--warn)}
 progress {display:block;width:100%;height:7px;margin:8px 0;accent-color:var(--accent)}
 .empty {color:var(--muted);padding:16px 10px;font-size:13px}
 .detail {overflow:auto;background:var(--surface)}
@@ -78,7 +78,7 @@ progress {display:block;width:100%;height:7px;margin:8px 0;accent-color:var(--ac
 .pills,.actions {display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .pill {background:var(--selection);color:var(--violet);padding:4px 9px;border-radius:30px;font-size:12px;font-weight:650}
 .pill[data-state=completed],.pill[data-state=seeding] {background:var(--green-bg);color:var(--green)}
-.pill[data-state=failed],.pill[data-state=paused],.pill[data-state=cancelled] {background:var(--warn-bg);color:var(--warn)}
+.pill[data-state=failed],.pill[data-state=paused],.pill[data-state=cancelled],.pill[data-state=waiting] {background:var(--warn-bg);color:var(--warn)}
 .detail-stats {margin:20px 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 15px}
 .detail-stats div {border-bottom:1px solid var(--line);padding:6px 1px}
 .detail-stats dt {color:var(--muted);font-size:12px}
@@ -118,6 +118,11 @@ progress {display:block;width:100%;height:7px;margin:8px 0;accent-color:var(--ac
 dialog {color:inherit;width:min(580px,calc(100% - 24px));max-height:85dvh;padding:18px;box-shadow:var(--shadow)}
 dialog::backdrop {background:#140b26a6}
 dialog .bar {margin-bottom:7px}
+#browser-dialog {overflow:auto}
+#browser-dialog .bar {justify-content:space-between}
+#browser-link {margin:12px 0}
+#browser-form {display:grid;gap:8px;grid-template-columns:minmax(0,1fr);margin:8px 0}
+#browser-form label[for=browser-file] {margin-top:7px}
 .folder-list {display:grid;gap:5px;max-height:42dvh;overflow:auto;margin:8px 0}
 .folder-entry {text-align:left}
 .file-list {list-style:none;padding:0;margin:6px 0}

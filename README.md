@@ -27,6 +27,8 @@ Il pannello web usa tre aree su desktop: filtri della coda, elenco dei trasferim
 
 Android e il pannello web mostrano la stessa coda, con avanzamento, velocità di download e upload e azioni **Pausa**, **Riprendi**, **Riprova**, **Annulla** e **Rimuovi dallo storico**. Rimuovere un torrent dalla coda conserva i file nella sua sottocartella `Torrent/<hash>`. Per i download HTTP, annullare una voce elimina il parziale e rimuovere una voce completata conserva il file scaricato. Un file HTTP che ha lo stesso nome di uno esistente viene salvato con un nuovo nome.
 
+Dalla 0.4.1, quando il server rileva una verifica o una pagina di download MEGA, la voce va in **Da verificare**. Apri **Continua nel browser**, completa eventuali verifiche sul sito e incolla il link diretto se è utilizzabile anche da Umbrel. Se il sito consegna il file solo al browser, usa **Invia file a Umbrel** per caricarlo nella cartella già associata a quella voce. La funzione è disponibile anche da UConnect per Android 0.4.0.
+
 ### Impostazioni
 
 In **Impostazioni → Accesso** puoi attivare il login aggiuntivo e scegliere l’utente e la password di UConnect Download. Con l’opzione disattivata si entra con la sessione Umbrel, che deve restare attiva nelle impostazioni dell’app sul NAS. Il login aggiuntivo vale anche per Android. Se cambi utente o password, gli altri dispositivi devono accedere nuovamente.
