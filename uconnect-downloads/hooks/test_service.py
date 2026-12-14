@@ -12,6 +12,37 @@ import service
 
 
 class QueueTests(unittest.TestCase):
+    def test_public_mega_file_is_saved_from_the_server_adapter(self):
+        canonical = "https://mega.nz/file/N90lwbqL#" + "A" * 43
+        legacy = "https://mega.nz/#!N90lwbqL!" + "A" * 43
+        self.assertTrue(service.public_mega_file(canonical))
+        self.assertTrue(service.public_mega_file(legacy))
+        for invalid in (canonical.replace("mega.nz", "mega.nz.example.com"),
+                        canonical.replace("/file/", "/folder/"), canonical[:-1]):
+            self.assertFalse(service.public_mega_file(invalid))
+
+        with tempfile.TemporaryDirectory() as work:
+            root = pathlib.Path(work)
+            (root / "Files").mkdir()
+            queue = service.Queue(root / "state.db", root, start=False, mega_host="mega", mega_key="test-key")
+            queue.save_settings({**queue.settings(), "download_subfolder": "Files"})
+            identity = queue.add(canonical)
+            with queue.db() as db:
+                db.execute("UPDATE jobs SET status='running' WHERE id=?", (identity,))
+                task = db.execute("SELECT * FROM jobs WHERE id=?", (identity,)).fetchone()
+            response = io.BytesIO(b"MEGA fixture")
+            response.status = 200
+            headers = {"Content-Disposition": "attachment; filename*=UTF-8''MEGA%20file.txt",
+                       "X-UConnect-File-Size": "12"}
+            response.getheader = lambda key, default="": headers.get(key, default)
+            with patch.object(service, "open_mega", return_value=(response, response, None)) as adapter:
+                queue.download(task)
+                adapter.assert_called_once_with(canonical, "mega", "test-key")
+            row = queue.jobs()[0]
+            self.assertEqual((row["id"], row["status"], row["kind"], row["total"]), (identity, "completed", "mega", 12))
+            self.assertNotIn("url", row)
+            self.assertEqual((root / "Files" / "MEGA file.txt").read_bytes(), b"MEGA fixture")
+
     def test_browser_verification_retains_job_and_preserves_ordinary_html(self):
         def finish_http(queue, identity, status, headers, body):
             with queue.db() as db:

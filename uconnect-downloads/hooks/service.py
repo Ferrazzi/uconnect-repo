@@ -38,6 +38,9 @@ FOLDER_PAGE_SIZE = 100
 PAGE_INSPECTION_BYTES = 16 * 1024
 JOB_ID = r"[a-f0-9]{32}"
 CAPTCHA_WIDGET = re.compile(rb"(?:class|id)\s*=\s*['\"][^'\"]*\b(?:g-recaptcha|h-captcha|cf-turnstile)\b")
+MEGA_HOSTS = {f"{prefix}mega.{domain}" for prefix in ("", "www.") for domain in ("nz", "io", "co.nz")}
+MEGA_HANDLE = r"[A-Za-z0-9_-]{8}"
+MEGA_KEY = r"[A-Za-z0-9_-]{43}"
 
 
 class DownloadError(Exception):
@@ -57,9 +60,29 @@ def browser_step(response, url):
     lower = prefix.lower()
     if CAPTCHA_WIDGET.search(lower) or b"/cdn-cgi/challenge-platform/" in lower:
         return "verification_required", b""
-    if url is not None and url.hostname in ("mega.nz", "www.mega.nz", "mega.io", "www.mega.io"):
+    if url is not None and (url.hostname in MEGA_HOSTS or response.status in (401, 403) or
+                            response.status == 200 and not url.path.lower().endswith((".htm", ".html", ".xhtml"))):
         return "browser_required", b""
     return "", prefix
+
+
+def public_mega_file(value):
+    url = urllib.parse.urlsplit(value)
+    if url.scheme != "https" or url.hostname not in MEGA_HOSTS or url.query:
+        return False
+    return bool((re.fullmatch(rf"/file/{MEGA_HANDLE}", url.path) and re.fullmatch(MEGA_KEY, url.fragment)) or
+                (url.path == "/" and re.fullmatch(rf"!{MEGA_HANDLE}!{MEGA_KEY}", url.fragment)))
+
+
+def open_mega(url, host, key):
+    connection = http.client.HTTPConnection(host, 8780, timeout=70)
+    try:
+        connection.request("POST", "/transfer", json.dumps({"url": url}),
+                           {"Content-Type": "application/json", "Authorization": "Bearer " + key})
+        return connection, connection.getresponse(), None
+    except Exception:
+        connection.close()
+        raise
 
 
 def folder_component(part):
@@ -173,7 +196,7 @@ def filename(value):
 
 
 class Queue:
-    def __init__(self, state, root, start=True, temporary_root=None):
+    def __init__(self, state, root, start=True, temporary_root=None, mega_host="", mega_key=""):
         self.root = pathlib.Path(root).resolve()
         self.temporary_root = pathlib.Path(temporary_root or pathlib.Path(state).parent / "torrent-incomplete").resolve()
         self.temporary_root.mkdir(exist_ok=True, parents=True)
@@ -186,6 +209,8 @@ class Queue:
         self.signal = threading.Condition()
         self.settings_lock = threading.RLock()
         self.speeds = {}
+        self.mega_host = mega_host
+        self.mega_key = mega_key
         with self.db() as db:
             db.execute("""CREATE TABLE IF NOT EXISTS jobs (
                 id TEXT PRIMARY KEY, url TEXT NOT NULL, name TEXT NOT NULL,
@@ -212,9 +237,9 @@ class Queue:
     def jobs(self):
         with self.db() as db:
             rows = [dict(row) for row in db.execute(
-                "SELECT id,name,status,received,total,error,created FROM jobs ORDER BY created DESC")]
+                "SELECT id,name,status,received,total,error,created,url FROM jobs ORDER BY created DESC")]
         for row in rows:
-            row["kind"] = "http"
+            row["kind"] = "mega" if public_mega_file(row.pop("url")) else "http"
             row["download_speed"] = self.speeds.get(row["id"], 0) if row["status"] == "running" else 0
             row["upload_speed"] = 0
         return rows
@@ -398,11 +423,19 @@ class Queue:
         part = self.parts / id_
         if part.is_symlink():
             raise DownloadError("invalid_destination")
-        size = part.stat().st_size if part.exists() and task["etag"] else 0
+        mega = bool(self.mega_host and public_mega_file(task["url"]))
+        size = part.stat().st_size if not mega and part.exists() and task["etag"] else 0
         headers = {"Accept-Encoding": "identity", "User-Agent": "UConnect Download"}
         if size:
             headers.update({"Range": f"bytes={size}-", "If-Range": task["etag"]})
-        connection, response, final_url = open_url(task["url"], headers)
+        try:
+            connection, response, final_url = (open_mega(task["url"], self.mega_host, self.mega_key) if mega else
+                                               open_url(task["url"], headers))
+        except OSError:
+            if not mega:
+                raise
+            self.wait_for_browser(id_, "browser_required")
+            return
         try:
             if response.status == 416 and size:
                 size = 0
@@ -411,9 +444,12 @@ class Queue:
                 headers.pop("If-Range")
                 connection, response, final_url = open_url(task["url"], headers)
             reason, prefix = browser_step(response, final_url)
+            if mega and response.status == 413:
+                raise DownloadError("file_too_large")
+            if mega and response.status != 200:
+                reason = "browser_required"
             if reason:
-                with self.db() as db:
-                    db.execute("UPDATE jobs SET status='waiting',error=? WHERE id=? AND status='running'", (reason, id_))
+                self.wait_for_browser(id_, reason)
                 return
             if response.status not in (200, 206):
                 raise DownloadError(f"http_{response.status}")
@@ -424,7 +460,7 @@ class Queue:
                 total = int(match[3])
             else:
                 size = 0
-                total = int(response.getheader("Content-Length", "0"))
+                total = int(response.getheader("X-UConnect-File-Size" if mega else "Content-Length", "0"))
             if total > MAX_BYTES or size > MAX_BYTES:
                 raise DownloadError("file_too_large")
             etag = response.getheader("ETag", "")
@@ -435,7 +471,7 @@ class Queue:
             requested = disposition.get_filename()
             output_name = filename(requested) if isinstance(requested, str) and requested else task["name"]
             with self.db() as db:
-                db.execute("UPDATE jobs SET total=?,received=?,etag=? WHERE id=?", (total, size, etag, id_))
+                db.execute("UPDATE jobs SET total=?,received=?,etag=?,name=? WHERE id=?", (total, size, etag, output_name, id_))
             flags = os.O_WRONLY | os.O_CREAT | (os.O_APPEND if size else os.O_TRUNC)
             sample_time = time.monotonic()
             sample_size = size
@@ -470,6 +506,10 @@ class Queue:
                            (name, size, size, id_))
         finally:
             connection.close()
+
+    def wait_for_browser(self, identity, reason):
+        with self.db() as db:
+            db.execute("UPDATE jobs SET status='waiting',error=? WHERE id=? AND status='running'", (reason, identity))
 
     def publish(self, part, requested, destination):
         stem, suffix = os.path.splitext(requested)
@@ -739,7 +779,8 @@ if __name__ == "__main__":
     if len(secret) < 16:
         raise SystemExit("A strong Umbrel-generated application key is required.")
     server = ThreadingHTTPServer(("0.0.0.0", 8765), Handler)
-    server.queue = Queue("/state/jobs.sqlite3", "/downloads", temporary_root="/torrent-incomplete")
+    server.queue = Queue("/state/jobs.sqlite3", "/downloads", temporary_root="/torrent-incomplete",
+                         mega_host=os.environ.get("UCONNECT_MEGA_HOST", ""), mega_key=secret)
     server.access = AppAccess(server.queue.db)
     server.torrent = Transmission(secret, os.environ.get("UCONNECT_TORRENT_HOST", "torrent"))
     print("UConnect Download listening on port 8765", flush=True)

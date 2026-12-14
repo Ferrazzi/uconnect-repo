@@ -29,6 +29,8 @@ Android e il pannello web mostrano la stessa coda, con avanzamento, velocità di
 
 Dalla 0.4.1, quando il server rileva una verifica o una pagina di download MEGA, la voce va in **Da verificare**. Apri **Continua nel browser**, completa eventuali verifiche sul sito e incolla il link diretto se è utilizzabile anche da Umbrel. Se il sito consegna il file solo al browser, usa **Invia file a Umbrel** per caricarlo nella cartella già associata a quella voce. La funzione è disponibile anche da UConnect per Android 0.4.0.
 
+Dalla 0.4.2, i link MEGA pubblici a un singolo file con chiave inclusa vengono trasferiti direttamente su Umbrel. Le pagine intermedie riconosciute e i link MEGA che richiedono un passaggio sul sito restano gestibili da **Da verificare**. Altri servizi possono fornire un link diretto oppure richiedere l’invio del file dal browser.
+
 ### Impostazioni
 
 In **Impostazioni → Accesso** puoi attivare il login aggiuntivo e scegliere l’utente e la password di UConnect Download. Con l’opzione disattivata si entra con la sessione Umbrel, che deve restare attiva nelle impostazioni dell’app sul NAS. Il login aggiuntivo vale anche per Android. Se cambi utente o password, gli altri dispositivi devono accedere nuovamente.

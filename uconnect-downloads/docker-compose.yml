@@ -14,6 +14,7 @@ services:
     environment:
       UCONNECT_TRANSMISSION_PASSWORD: ${APP_PASSWORD}
       UCONNECT_TORRENT_HOST: uconnect-downloads_torrent_1
+      UCONNECT_MEGA_HOST: uconnect-downloads_mega_1
       PYTHONUNBUFFERED: "1"
       PYTHONDONTWRITEBYTECODE: "1"
     volumes:
@@ -22,6 +23,28 @@ services:
       - ${APP_DATA_DIR}/data/downloads:/downloads
       - ${APP_DATA_DIR}/data/torrent-incomplete:/torrent-incomplete
     command: ["python", "/program/service.py"]
+  mega:
+    image: node:24-alpine
+    restart: unless-stopped
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      UCONNECT_MEGA_KEY: ${APP_PASSWORD}
+      npm_config_cache: /runtime/cache
+    tmpfs:
+      - /runtime:uid=1000,gid=1000,mode=0700
+    volumes:
+      - ${APP_DATA_DIR}/hooks/mega:/program:ro
+    working_dir: /runtime
+    command:
+      - sh
+      - -ec
+      - |
+        cp /program/package.json /program/package-lock.json /program/server.cjs ./
+        npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+        exec node server.cjs
   torrent:
     image: linuxserver/transmission:4.1.4@sha256:5b3c27a96c8a37c878a525ebf377a32032c3a3acfe845ecaa7c3eb10b09c2caa
     restart: unless-stopped
