@@ -1,0 +1,40 @@
+manifestVersion: 1
+id: uconnect-photos
+name: UConnect Foto
+version: 0.1.0
+tagline: Your photo library on Umbrel and Android
+description: Browse albums and your photo timeline, see originals full screen, and sync photos between Umbrel
+  and UConnect for Android.
+developer: UConnect
+website: https://github.com/Ferrazzi/uconnect-repo
+repo: https://github.com/Ferrazzi/uconnect-repo
+support: https://github.com/Ferrazzi/uconnect-repo/issues
+icon: https://raw.githubusercontent.com/Ferrazzi/uconnect-repo/main/uconnect-photos/hooks/icon.png
+releaseNotes: Initial release.
+gallery: []
+category: media
+port: 8767
+path: ''
+storage:
+  dataRoot: data
+folderAccess:
+- id: photos
+  name: Photos folder
+  note: Select a folder on Umbrel or a mounted volume.
+  mounts:
+  - service: web
+    targetPath: /photos
+- id: external
+  name: External media source
+  note: Optional read-only source for the photo library.
+  mounts:
+  - service: web
+    targetPath: /external
+    readOnly: true
+- id: network
+  name: Mounted network media source
+  note: Optional read-only source for the photo library.
+  mounts:
+  - service: web
+    targetPath: /network
+    readOnly: true

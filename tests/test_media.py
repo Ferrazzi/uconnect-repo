@@ -1,0 +1,137 @@
+from __future__ import annotations
+
+import hashlib
+import http.client
+import json
+import pathlib
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from urllib.parse import quote
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "uconnect-photos" / "hooks"))
+from service import create_server
+
+PHOTO = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63606060000000040001f61738550000000049454e44ae426082")
+
+
+class MediaTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = pathlib.Path(directory.name)
+
+    def serve(self, kind, **paths):
+        roots = {slot: self.root / name for slot, name in paths.items()}
+        for path in roots.values():
+            path.mkdir()
+        server = create_server(kind, self.root / "state", roots, ("127.0.0.1", 0))
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(worker.join, 3)
+        self.addCleanup(server.shutdown)
+        return server, roots
+
+    def request(self, server, path, body=None, method=None, extra=None, authorized=True):
+        headers = {"X-UConnect-Client": "1"} if authorized else {}
+        headers.update(extra or {})
+        if isinstance(body, dict):
+            body = json.dumps(body).encode()
+            headers["Content-Type"] = "application/json"
+        connection = http.client.HTTPConnection(*server.server_address, timeout=5)
+        try:
+            connection.request(method or ("GET" if body is None else "POST"), path, body, headers)
+            response = connection.getresponse()
+            content = response.read()
+            if response.getheader("Content-Type").startswith("application/json"):
+                content = json.loads(content)
+            return response.status, response.headers, content
+        finally:
+            connection.close()
+
+    def upload(self, server, workspace, name, data):
+        return self.request(server, "/api/photos?path=" + quote(name), data, "PUT",
+                            {"X-UConnect-Workspace": workspace, "X-Content-SHA256": hashlib.sha256(data).hexdigest()})
+
+    def test_photo_sync_conflicts_sources_and_trash(self):
+        server, roots = self.serve("photos", photos="main", network="nas")
+        (roots["photos"] / "Umbrel.png").write_bytes(PHOTO)
+        (roots["network"] / "Screenshot.png").write_bytes(PHOTO)
+        self.assertEqual(self.request(server, "/api/sync", authorized=False)[0], 403)
+        sync = self.request(server, "/api/sync")[2]
+        self.assertEqual([item["path"] for item in sync["items"]], ["Umbrel.png"])
+        self.assertEqual(hashlib.sha256(PHOTO).hexdigest(), sync["items"][0]["sha"])
+        self.assertEqual(self.request(server, "/media/" + sync["items"][0]["id"])[2], PHOTO)
+        workspace = sync["workspace"]
+        status, _, first = self.upload(server, workspace, "Trips/Pixel.png", PHOTO + b"first")
+        self.assertEqual(status, 201)
+        self.assertEqual(self.upload(server, workspace, "Trips/Pixel.png", PHOTO + b"first")[2]["id"], first["id"])
+        status, _, second = self.upload(server, workspace, "Trips/Pixel.png", PHOTO + b"second")
+        self.assertEqual(status, 201)
+        self.assertNotEqual(first["path"], second["path"])
+        self.assertEqual((roots["photos"] / first["path"]).read_bytes(), PHOTO + b"first")
+        self.assertEqual(self.upload(server, workspace, "../outside.png", PHOTO)[0], 400)
+        self.assertEqual(self.upload(server, "wrong-library", "x.png", PHOTO)[0], 409)
+        self.assertEqual(len(self.request(server, "/api/items?view=screenshots")[2]["items"]), 1)
+        self.assertEqual(self.request(server, "/api/albums")[2]["albums"][0]["count"], 2)
+        self.request(server, "/api/items/" + first["id"], {"favorite": True})
+        self.assertEqual(len(self.request(server, "/api/items?view=favorites")[2]["items"]), 1)
+        self.request(server, "/api/items/" + first["id"], {"trashed": True})
+        self.assertEqual(len(self.request(server, "/api/items?view=trash")[2]["items"]), 1)
+        self.assertTrue((roots["photos"] / first["path"]).exists())
+        self.assertTrue(next(item for item in self.request(server, "/api/sync")[2]["items"] if item["id"] == first["id"])["trashed"])
+        self.request(server, "/api/items/" + first["id"], {"trashed": False})
+        self.assertEqual(len(self.request(server, "/api/sync")[2]["items"]), 3)
+
+    def test_video_categories_metadata_and_range(self):
+        server, roots = self.serve("video", movies="library")
+        chosen = roots["movies"] / "Independent"
+        chosen.mkdir()
+        (chosen / "Cedar.2024.1080p.mp4").write_bytes(b"0123456789")
+        (chosen / "Cedar.2024.1080p.nfo").write_text("<movie><title>Cedar</title><plot>Test plot</plot></movie>")
+        (roots["movies"] / "Other.mp4").write_bytes(b"outside category")
+        data = self.request(server, "/api/categories", {"name":"Independent","slot":"movies","folder":"Independent","kind":"movie"})[2]
+        category = data["categories"][0]["id"]
+        items = self.request(server, "/api/items?category=" + category)[2]["items"]
+        self.assertEqual(len(items), 1)
+        item = items[0]
+        self.assertEqual((item["title"], item["year"], item["overview"]), ("Cedar", 2024, "Test plot"))
+        status, headers, body = self.request(server, "/media/" + item["id"], extra={"Range":"bytes=2-5"})
+        self.assertEqual((status, headers["Content-Range"], body), (206,"bytes 2-5/10",b"2345"))
+        self.assertEqual(self.request(server, "/media/" + item["id"], extra={"Range":"bytes=20-"})[0], 416)
+        self.request(server, "/api/items/" + item["id"], {"position":20,"duration":60})
+        self.assertEqual(self.request(server, "/api/items?view=continue")[2]["items"][0]["position"], 20)
+        self.request(server, "/api/settings", {"tmdb":"test-token","language":"it"})
+        self.assertNotIn("test-token", json.dumps(self.request(server, "/api/config")[2]))
+
+        def provider(route, **query):
+            if route == "search/movie":
+                self.assertEqual(query["language"], "it-IT")
+                return {"results":[{"id":8,"title":"Cedar","release_date":"2024-01-01","poster_path":"/c.jpg"}]}
+            self.assertEqual(route, "movie/8")
+            return {"title":"Cedar","overview":"TMDB plot","poster_path":"/c.jpg"}
+
+        server.catalog.tmdb = provider
+        self.assertEqual(self.request(server, "/api/categories/match", {"id":category})[0], 202)
+        for _ in range(50):
+            status = self.request(server, "/api/categories/match?id=" + category)[2]
+            if not status["running"]:
+                break
+            time.sleep(.025)
+        self.assertEqual((status["matched"], status["total"]), (1, 1))
+        self.assertEqual(self.request(server, "/api/items/" + item["id"])[2]["overview"], "TMDB plot")
+        self.request(server, "/api/categories/remove", {"id":category})
+        self.assertTrue((chosen / "Cedar.2024.1080p.mp4").exists())
+
+    def test_packages_share_runtime(self):
+        for name in ("catalog.py", "service.py", "app.css", "app.js", "i18n.js", "index.html"):
+            self.assertEqual((ROOT/"uconnect-photos"/"hooks"/name).read_bytes(),
+                             (ROOT/"uconnect-video"/"hooks"/name).read_bytes(), name)
+
+
+if __name__ == "__main__":
+    unittest.main()

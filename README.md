@@ -1,6 +1,26 @@
 # Store UConnect per UmbrelOS
 
-Questo repository è lo **store comunitario Umbrel** di UConnect. Contiene UConnect Download e UConnect Note, entrambi utilizzabili dal pannello web e da Android.
+Questo repository è lo **store comunitario Umbrel** di UConnect. Contiene UConnect Download, UConnect Note, UConnect Foto e UConnect Video. Ogni app ha un pannello web e si integra in UConnect per Android.
+
+## UConnect Foto
+
+Installa **UConnect Foto** dallo store **UConnect**. Il pannello usa la porta 8767 e l’accesso di Umbrel. Da **Accesso cartelle** puoi scegliere la cartella scrivibile **Photos folder**, usata dai caricamenti e dalla sincronizzazione. Se non la configuri, l’app usa la propria cartella foto. Le origini esterna e di rete sono facoltative e in sola lettura.
+
+La cronologia ha viste per giorni, mesi e anni e tre dimensioni delle miniature. Gli album possono essere cartelle o raccolte create nel pannello. Sono disponibili ricerca, preferiti, ripristino dal cestino, schermo intero, download dell’originale, caricamento tramite trascinamento e filtri per screenshot, panorami, foto 360° con metadati e coppie foto/video con lo stesso nome. Il cestino nasconde gli elementi e lascia i file nella loro cartella.
+
+Su UConnect Android **0.4.2**, apri **Media → Foto** per la libreria e **Impostazioni → Sincronizzazione foto** per scegliere una cartella del dispositivo. La sincronizzazione trasferisce le foto nei due sensi con la cartella scrivibile. Riconosce contenuti identici e conserva entrambi i file quando lo stesso nome identifica contenuti diversi. I video sono consultabili nella raccolta web e su Android. La sincronizzazione degli originali riguarda le foto, fino a 256 MiB per file.
+
+La modalità predefinita è manuale. Puoi attivare i lavori periodici di Android anche quando l’app è chiusa, con un intervallo da 15 minuti a un giorno e l’opzione per limitare la rete. Android decide quando eseguire il lavoro in base a rete e batteria. Le eliminazioni dei file non si propagano agli altri dispositivi.
+
+## UConnect Video
+
+Installa **UConnect Video** dallo stesso store. Il pannello usa la porta 8768. In **Accesso cartelle** assegna le origini Film, Serie TV o Video personali ai tuoi dischi. Usa **Aggiungi categoria** per collegare ciascuna categoria a un’origine e a una sottocartella. Le origini sono in sola lettura.
+
+La griglia mostra poster e schede con trama, anno, durata, generi e cast quando disponibili. Il catalogo legge file NFO e poster locali. Per trovare altri metadati, inserisci il tuo token di lettura in **Impostazioni → Metadati video**. Puoi confermare il risultato per un singolo titolo oppure avviare l’abbinamento della categoria. L’abbinamento automatico applica soltanto corrispondenze univoche per titolo e anno quando disponibile. TMDB riceve le ricerche dei titoli dopo la configurazione del token e l’avvio dell’abbinamento.
+
+Su Android apri **Media → Video**. La riproduzione diretta usa i codec supportati dal dispositivo o dal browser. La posizione di ripresa e i preferiti sono salvati sul server.
+
+Il codice condiviso di Foto e Video è sviluppato in `uconnect-photos/hooks` e incluso in entrambi i pacchetti per l’installazione autonoma. Aggiorna la copia con `./tools/sync-media.ps1`. I test dei cataloghi e delle API si eseguono con `python -B -m unittest discover -s tests`.
 
 ## UConnect Note
 

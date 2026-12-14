@@ -1,0 +1,41 @@
+manifestVersion: 1
+id: uconnect-video
+name: UConnect Video
+version: 0.1.0
+tagline: A personal library for movies, series and home videos
+description: Connect folders to categories and browse your library of movies, series and personal videos. Read
+  local NFO metadata and posters or match titles with TMDB. Stream and resume compatible videos.
+developer: UConnect
+website: https://github.com/Ferrazzi/uconnect-repo
+repo: https://github.com/Ferrazzi/uconnect-repo
+support: https://github.com/Ferrazzi/uconnect-repo/issues
+icon: https://raw.githubusercontent.com/Ferrazzi/uconnect-repo/main/uconnect-video/hooks/icon.png
+releaseNotes: Initial release.
+gallery: []
+category: media
+port: 8768
+path: ''
+storage:
+  dataRoot: data
+folderAccess:
+- id: movies
+  name: Movies source
+  note: Select a folder on Umbrel or a mounted volume.
+  mounts:
+  - service: web
+    targetPath: /movies
+    readOnly: true
+- id: series
+  name: TV series source
+  note: Select a folder on Umbrel or a mounted volume.
+  mounts:
+  - service: web
+    targetPath: /series
+    readOnly: true
+- id: personal
+  name: Personal videos source
+  note: Select a folder on Umbrel or a mounted volume.
+  mounts:
+  - service: web
+    targetPath: /personal
+    readOnly: true

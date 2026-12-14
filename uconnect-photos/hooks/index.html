@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>UConnect</title>
+  <link rel="icon" href="/icon.png">
+  <link rel="stylesheet" href="/app.css">
+  <script src="/i18n.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/" aria-label="UConnect"><img src="/icon.png" alt=""><span>UConnect <b id="brand-name"></b></span></a>
+    <input id="search" type="search" autocomplete="off">
+    <div id="actions" class="actions"></div>
+  </header>
+  <p id="notice" role="status" hidden></p>
+  <div class="workspace">
+    <nav id="nav" aria-label="Library"></nav>
+    <main id="main" tabindex="-1">
+      <header class="heading" id="heading"></header>
+      <section id="content"></section>
+    </main>
+  </div>
+  <input id="files" type="file" accept=".jpg,.jpeg,.png,.gif,.webp,.heic,.heif,.avif,.mp4,.mov,.webm" multiple hidden>
+  <dialog id="modal"></dialog>
+</body>
+</html>

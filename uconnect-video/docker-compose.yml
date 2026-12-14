@@ -1,0 +1,26 @@
+services:
+  app_proxy:
+    environment:
+      APP_HOST: uconnect-video_web_1
+      APP_PORT: 8768
+      PROXY_AUTH_ADD: 'true'
+  web:
+    image: python:3.13-alpine
+    restart: unless-stopped
+    user: 1000:1000
+    read_only: true
+    cap_drop:
+    - ALL
+    security_opt:
+    - no-new-privileges:true
+    environment:
+      UCONNECT_MEDIA_KIND: video
+      STATE_ROOT: /data/state
+      PYTHONUNBUFFERED: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    volumes:
+    - ${APP_DATA_DIR}/hooks:/program:ro
+    - ${APP_DATA_ROOT:-${APP_DATA_DIR}/data}:/data
+    command:
+    - python
+    - /program/service.py

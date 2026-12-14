@@ -1,0 +1,33 @@
+services:
+  app_proxy:
+    environment:
+      APP_HOST: uconnect-photos_web_1
+      APP_PORT: 8767
+      PROXY_AUTH_ADD: 'true'
+  web:
+    image: python:3.13-alpine
+    restart: unless-stopped
+    user: 1000:1000
+    read_only: true
+    cap_drop:
+    - ALL
+    security_opt:
+    - no-new-privileges:true
+    environment:
+      UCONNECT_MEDIA_KIND: photos
+      STATE_ROOT: /data/state
+      PYTHONUNBUFFERED: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONPATH: /runtime
+    volumes:
+    - ${APP_DATA_DIR}/hooks:/program:ro
+    - ${APP_DATA_ROOT:-${APP_DATA_DIR}/data}:/data
+    command:
+    - sh
+    - -ec
+    - 'python -m pip install --retries 1 --timeout 8 --no-cache-dir --only-binary=:all: --target /runtime Pillow==12.3.0
+      || true
+
+      exec python /program/service.py'
+    tmpfs:
+    - /runtime:uid=1000,gid=1000,mode=0700
