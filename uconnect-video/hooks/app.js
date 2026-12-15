@@ -81,6 +81,7 @@ function chrome() {
  document.documentElement.dataset.theme=state.config.theme==="auto"
   ? (matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light") : state.config.theme;
  id("brand-name").textContent=tr(photos()?"Photos":"Video");
+ id("brand-subtitle").textContent=tr(photos()?"Your personal photo gallery":"Movies, TV shows and personal videos");
  document.title="UConnect "+id("brand-name").textContent;
  search.placeholder=tr("Search library");search.setAttribute("aria-label",search.placeholder);
  id("actions").replaceChildren(
@@ -147,7 +148,7 @@ function card(item) {
  return el("button",{class:"tile",type:"button",title,"aria-label":title,onclick:()=>photos()&&!clips(item)?photoViewer(item):videoDetails(item)},
    art(item),el("span",{class:"label"},title,note?el("small",{},note):null));
 }
-const grid = items => el("div",{class:photos()?"grid":"grid video"},items.map(card));
+const grid = items => el("div",{class:photos()?"grid photo-grid":"grid video"},items.map(card));
 const day = time => new Intl.DateTimeFormat(state.config.language,{dateStyle:"full"}).format(new Date(time*1000));
 function timeGroup(time) {
  const options=timeline==="day"?{dateStyle:"full"}:timeline==="month"?{year:"numeric",month:"long"}:{year:"numeric"};
@@ -173,6 +174,29 @@ function categoryCard(item,example) {
  return el("button",{type:"button",class:"tile",onclick:()=>go(item.id)},
     el("div",{class:"art"},icon("film"),src?image(src):null),el("span",{class:"label"},item.name));
 }
+function featuredVideo(item) {
+ const facts=[item.year,item.runtime?item.runtime+" min":null,...(item.genres||[]).slice(0,3)].filter(Boolean);
+ const src=item.backdrop||item.poster||"/art/"+item.id;
+ return el("section",{class:"hero"},image(src,false),el("div",{class:"hero-copy"},
+   el("span",{class:"hero-kicker"},tr("Featured")),
+   el("h2",{},item.episodeTitle||item.title),
+   facts.length?el("p",{},facts.join(" · ")):null,
+   item.overview?el("p",{},item.overview):null,
+   el("div",{class:"actions"},btn("Play",()=>play(item),"play","primary"),btn("Details",()=>videoDetails(item)))));
+}
+function photoMemories(items) {
+ const groups=new Map();
+ for(const item of items.filter(item=>!clips(item))){
+   const date=new Date((item.taken||item.mtime)*1000);
+   const key=new Intl.DateTimeFormat(state.config.language,{month:"long",year:"numeric"}).format(date);
+   if(!groups.has(key))groups.set(key,item);
+ }
+ const entries=[...groups].slice(0,4);
+ if(!entries.length)return null;
+ return group(tr("From your library"),el("div",{class:"memory-grid"},entries.map(([label,item])=>
+   el("button",{type:"button",class:"memory-tile",onclick:()=>photoViewer(item),title:label},
+      image("/thumb/"+item.id,true),el("strong",{},label),el("small",{},tr("Open photo"))))));
+}
 async function libraryHome(request) {
  const categories=state.config.categories;
  if(!categories.length) {
@@ -182,8 +206,10 @@ async function libraryHome(request) {
  const [watch,recent]=await Promise.all([api("/api/items?view=continue"),api("/api/items?sort=recent")]);
  if(request!==version) return;
  const cover=el("div",{class:"grid cover-grid"},categories.map(item=>categoryCard(item,recent.items.find(entry=>entry.category===item.id))));
- const sections=[group(tr("Categories"),cover)];
- if(watch.items.length) sections.push(group(tr("Continue watching"),grid(watch.items.slice(0,8))));
+ const featured=recent.items.find(item=>item.backdrop)||recent.items.find(item=>item.poster)||recent.items[0];
+ const sections=featured?[featuredVideo(featured)]:[];
+ if(watch.items.length) sections.push(group(tr("Continue watching"),el("div",{class:"grid video watch-grid"},watch.items.slice(0,8).map(card))));
+ sections.push(group(tr("Categories"),cover));
  if(recent.items.length) sections.push(group(tr("Recently modified"),grid(recent.items.slice(0,12))));
  content.replaceChildren(...sections);
 }
@@ -211,6 +237,10 @@ async function refresh(append=false) {
  }
  content.dataset.density=density;
  const nodes=photos()?photoGroups(state.items):[grid(state.items)];
+ if(photos()&&state.view==="home"&&!state.filter){
+   const memories=photoMemories(state.items);
+   if(memories)nodes.unshift(memories);
+ }
  if(photos()&&state.view==="trash")nodes.unshift(el("p",{class:"hint"},tr("Trash hides items from the library and preserves the original files.")));
  content.replaceChildren(...nodes);
  if(state.next!==null) content.append(btn("Load more",()=>refresh(true).catch(reportError),null,"more"));

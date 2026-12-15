@@ -117,3 +117,5 @@ const tr={
   "Saved on server":"Salvata sul server",
   "Unsaved changes":"Modifiche da salvare"
 };
+
+Object.assign(tr,{'Your notes, always with you':'Le tue note, sempre con te','Grid view':'Vista griglia','List view':'Vista elenco'});

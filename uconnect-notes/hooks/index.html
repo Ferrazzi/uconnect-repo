@@ -12,7 +12,7 @@
 <body>
 <header class="topbar">
   <button id="nav-toggle" class="icon-button mobile-nav" type="button" aria-controls="sidebar" aria-expanded="false" data-label="Sections" data-icon="menu"></button>
-  <div class="brand"><img src="/icon.png" alt=""><h1>UConnect <span>Note</span></h1></div>
+  <div class="brand"><img src="/icon.png" alt=""><div class="brand-copy"><h1>UConnect <span>Note</span></h1><small data-t>Your notes, always with you</small></div></div>
   <div class="header-actions">
     <span id="connection" class="connection"><i></i><span id="connection-label" data-t>Connecting…</span></span>
     <button id="refresh" class="icon-button" type="button" data-label="Sync now" data-icon="sync"></button>
@@ -46,7 +46,7 @@
       <h2 id="browse-title" data-t>All notes</h2>
       <p id="browse-count" class="muted"></p>
       <label class="search" data-icon="search"><input id="query" type="search" data-label="Search notes" placeholder="Search notes" data-placeholder></label>
-      <div class="list-controls">
+      <div class="list-controls"><button id="view-toggle" class="secondary view-toggle" type="button" aria-pressed="true" data-t>Grid view</button>
         <label id="sort-control"><span data-t>Sort by</span><select id="sort"><option value="recent" data-t>Last edited</option><option value="title" data-t>Title</option><option value="oldest" data-t>Oldest edited</option></select></label>
         <label id="task-control" hidden><span data-t>Show</span><select id="task-filter"><option value="all" data-t>All tasks</option><option value="open" data-t>To do</option><option value="done" data-t>Completed</option></select></label>
       </div>

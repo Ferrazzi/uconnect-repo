@@ -11,6 +11,7 @@ const form=$('editor'), body=$('body'), status=$('status'), dialog=$('entry'), n
 const notes=new Map(), taskLists=new Map(), narrow=matchMedia('(max-width:710px)'), darkSystem=matchMedia('(prefers-color-scheme:dark)');
 let workspace='', current=null, draft=null, dirty=false, editing=false, initial=true;
 let saving=false, loading=false, recorder=null, recordingPending=false, uploading=false, generation=0;
+let cardView=localStorage.getItem('notes-view')!=='list';
 let selectedList=null,view='all', filter='', connection='connecting', lastSync=null, refreshTimer, noticeTimer, settingsSection='storage';
 const storage=new URL('/?dialog=app-settings&app=uconnect-notes&view=storage',location.origin);
 storage.port='';
@@ -133,7 +134,6 @@ async function load(interactive=false){
     notes.clear();
     for(const [id,entry] of replacement)notes.set(id,entry);
     if(!editing&&current&&current.revision!==updated?.revision)open(updated?.note.purged||updated?.note.deleted!==(view==='trash')?null:updated,false,false);
-    else if(initial&&!narrow.matches&&!draft)open([...notes.values()].filter(({note})=>!note.deleted&&!note.purged).sort(byRecent)[0],false,false);
     else if(initial||changed||taskChange)renderList();
     initial=false;
     connectionStatus('online');
@@ -207,6 +207,10 @@ function renderList(){
     all:'All notes',pinned:'Pinned',tasks:'Tasks',trash:'Trash'
   }[view]);
   const taskView=view==='tasks';
+  $('list').dataset.mode=cardView&&!taskView?'cards':'list';
+  $('view-toggle').hidden=taskView;
+  $('view-toggle').textContent=t(cardView?'Grid view':'List view');
+  $('view-toggle').setAttribute('aria-pressed',String(cardView));
   $('new').lastElementChild.textContent=t(taskView?'New list':'New note');
   $('query').placeholder=t(taskView?'Search tasks':'Search notes');
   $('query').setAttribute('aria-label',$('query').placeholder);
@@ -227,6 +231,19 @@ function renderList(){
   visible.sort((a,b)=>sort==='title'?a.note.title.localeCompare(b.note.title,language)||byRecent(a,b):
     sort==='oldest'?a.note.modified-b.note.modified:byRecent(a,b));
   $('browse-count').textContent=countLabel(visible.length,'note','notes','nota','note');
+  if(view==='all'&&!query&&groups.size){
+    const folders=element('div');folders.className='folder-grid';
+    for(const [name,count] of ordered(groups).filter(([name])=>name)){
+      const card=element('button');card.type='button';card.className='suite-card folder-card';
+      card.append(icon('folder'),element('strong',name),element('small',countLabel(count,'note','notes','nota','note')));
+      card.onclick=()=>{
+        if(!canLeave())return;
+        view='group';filter=name;$('query').value='';setNav(false);notebook.dataset.mobilePane='list';open(null,false,false);
+      };
+      folders.append(card);
+    }
+    if(folders.childElementCount)$('list').append(folders);
+  }
   for(const entry of visible)$('list').append(noteRow(entry));
   if(!visible.length)listEmpty(query?'No matching notes':view==='trash'?'The trash is empty':view==='pinned'?'No pinned notes':'No notes yet');
 }
@@ -243,7 +260,8 @@ function listEmpty(label){
 
 function noteRow(entry){
   const note=entry.note, button=element('button');
-  button.type='button';button.className='note-row';
+  button.type='button';button.className='note-row suite-card';
+  const photo=(note.media||[]).find(asset=>asset.mime?.startsWith('image/'));
   if(draft?.id===note.id)button.setAttribute('aria-current','true');
   const copy=element('span');copy.className='note-copy';
   const heading=element('strong');
@@ -257,10 +275,10 @@ function noteRow(entry){
   if(excerpt){
     const text=element('span',excerpt);text.className='note-excerpt';copy.append(text);
   }
-  button.append(copy);
+  button.append(icon('note'),copy);
   button.onclick=()=>{if(canLeave())open(entry);};
   if(!photo)return button;
-  const wrapper=element('div');wrapper.className='note-with-image';
+  const wrapper=element('div');wrapper.className='note-with-image suite-card';
   const thumbnail=element('button');
   thumbnail.type='button';thumbnail.className='thumbnail-open';
   thumbnail.setAttribute('aria-label',t('Open image')+' '+photo.name);
@@ -808,7 +826,7 @@ function closeSettings(){
 
 for(const node of document.querySelectorAll('[data-icon]'))node.prepend(icon(node.dataset.icon));
 for(const [id,pref,fallback,onChange] of [
-  ['theme','notes-theme','light',applyAppearance],
+  ['theme','notes-theme','dark',applyAppearance],
   ['density','notes-density','comfortable',applyAppearance],
   ['refresh-rate','notes-refresh','12',scheduleRefresh],
   ['sort','notes-sort','recent',renderList]
@@ -842,6 +860,7 @@ $('back').onclick=()=>{
 };
 $('edit').onclick=()=>{if(!saving&&draft&&!draft.deleted){setEditing(true);$('title').focus();}};
 $('cancel-edit').onclick=()=>{if(canLeave())open(current);};
+$('view-toggle').onclick=()=>{cardView=!cardView;localStorage.setItem('notes-view',cardView?'cards':'list');renderList();};
 $('query').oninput=renderList;
 $('task-filter').onchange=renderList;
 $('refresh').onclick=$('settings-sync').onclick=()=>load(true);

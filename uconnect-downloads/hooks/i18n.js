@@ -167,3 +167,5 @@ function setWebLanguage(language){
     if(original.placeholder!==null)node.setAttribute('placeholder',t(original.placeholder));
   }
 }
+
+Object.assign(italian,{'Download and transfer manager':'Gestione download e trasferimenti','Download details':'Dettagli download'});

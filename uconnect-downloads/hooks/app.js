@@ -171,10 +171,8 @@ function render(){
   const needle=search.value.trim().toLocaleLowerCase(webLanguage);
   const shown=current.jobs.filter(job=>matchesFilter(job,filter)&&job.name.toLocaleLowerCase(webLanguage).includes(needle));
   if(!shown.some(job=>job.id===selectedJob))selectedJob=null;
-  if(initial&&shown.length){
-    if(!narrow.matches)selectedJob=shown[0].id;
-    initial=false;
-  }
+  if(initial&&shown.length)initial=false;
+  if(!selectedJob&&compose.hidden)dashboard.dataset.pane='list';
   for(const button of shortcuts){
     const category=button.dataset.filter;
     button.setAttribute('aria-pressed',String(category===filter));
@@ -184,9 +182,22 @@ function render(){
   $('count').textContent=shown.length+' / '+current.jobs.length+' '+t('tasks');
   $('dl').textContent=bytes(current.download_speed||0)+'/s';
   $('ul').textContent=bytes(current.upload_speed||0)+'/s';
+  const stats=$('transfer-summary');
+  const facts=[
+    ['active','Active','down',current.jobs.filter(job=>['running','metadata','checking','seeding'].includes(job.status)).length],
+    ['queued','Queued','queue',current.jobs.filter(job=>job.status==='queued').length],
+    ['done','Completed','check',current.jobs.filter(job=>['completed','seeding'].includes(job.status)).length],
+    ['rate','Download rate','down',bytes(current.download_speed||0)+'/s']
+  ];
+  stats.replaceChildren(...facts.map(([kind,label,glyph,value])=>{
+    const card=element('div',undefined,'suite-card transfer-stat');card.dataset.kind=kind;
+    const mark=element('span',undefined,'dot');mark.append(icon(glyph));
+    const copy=element('div');copy.append(element('strong',String(value)),element('small',t(label)));
+    card.append(mark,copy);return card;
+  }));
   jobs.replaceChildren();
   if(!shown.length)jobs.append(element('p',t('No downloads in this view'),'empty'));
-  for(const job of shown)jobs.append(jobRow(job));
+  for(const job of shown)jobs.append(jobCard(job));
   renderDetail();
   if(focus)Array.from(dashboard.querySelectorAll('button[data-focus]')).find(button=>button.dataset.focus===focus)?.focus({preventScroll:true});
 }
@@ -199,6 +210,23 @@ function progressBar(job){
   return progress;
 }
 
+function jobCard(job){
+  const card=element('div',undefined,'suite-card job-card');
+  const row=jobRow(job), controls=element('div',undefined,'quick-actions');
+  if(job.download_speed>0)controls.append(element('span',bytes(job.download_speed)+'/s','speed'));
+  const action=(actions[job.status]||[]).find(([key])=>['pause','resume'].includes(key));
+  if(action){
+    const button=element('button',undefined,'secondary');
+    button.type='button';button.title=t(action[1]);button.setAttribute('aria-label',t(action[1])+' '+job.name);
+    button.dataset.focus=job.id+'-quick-'+action[0];button.disabled=actionInFlight;
+    if(action[0]==='pause')button.append(icon('pause'));else button.textContent='▶';
+    button.onclick=()=>operate(job,action[0]);controls.append(button);
+  }
+  const more=element('button','⋯','secondary');more.type='button';more.title=t('Download details');
+  more.setAttribute('aria-label',t('Download details')+' '+job.name);
+  more.dataset.focus=job.id+'-more';more.onclick=()=>row.click();
+  controls.append(more);card.append(row,controls);return card;
+}
 function jobRow(job){
   const button=element('button',undefined,'job'), dot=element('span',undefined,'dot');
   button.type='button';
@@ -538,7 +566,7 @@ document.addEventListener('keydown',event=>{
 });
 const systemTheme=matchMedia('(prefers-color-scheme:dark)');
 const theme=$('theme'),themeKey='download-theme';
-theme.value=['light','dark','system'].includes(localStorage.getItem(themeKey))?localStorage.getItem(themeKey):'light';
+theme.value=['light','dark','system'].includes(localStorage.getItem(themeKey))?localStorage.getItem(themeKey):'dark';
 function applyTheme(){
   document.documentElement.dataset.theme=theme.value==='system'?(systemTheme.matches?'dark':'light'):theme.value;
 }

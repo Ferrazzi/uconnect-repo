@@ -151,3 +151,147 @@ dialog .bar {margin-bottom:7px}
   .settings-layout nav button {font-size:12px}
 }
 @media(max-width:360px) {.brand img,#connection{display:none}.fields{grid-template-columns:1fr}}
+
+
+/* UConnect Umbrel visual language — shared visual tokens */
+:root {
+  font: 15px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --canvas:#f4f1fb;--sidebar:#f6f3fc;--surface:#fff;--field:#efebf8;
+  --ink:#211b37;--muted:#665d79;--line:#e1daee;
+  --accent:#7139e8;--accent-hover:#612bd0;--hover:#612bd0;
+  --accent-ink:#6533c1;--violet:#6533c1;--selection:#ebe1ff;--focus:#9163f3;
+  --card:linear-gradient(145deg,#fff,#f8f5fe);--selected:linear-gradient(100deg,#eee4ff,#e9e1fa);
+  --shell:rgba(251,249,255,.92);
+  --shadow:0 12px 40px #29145319;
+}
+:root[data-theme=dark] {
+  color-scheme:dark;
+  --canvas:#14122d;--sidebar:#171431;--surface:#211d40;--field:#1b1836;
+  --ink:#faf8ff;--muted:#c0b9d8;--line:#ffffff19;
+  --accent:#8249f5;--accent-hover:#925efb;--hover:#925efb;
+  --accent-ink:#e0d1ff;--violet:#e0d1ff;--selection:#403075;--focus:#b393ff;
+  --card:linear-gradient(145deg,#302b54,#211d3f);
+  --selected:linear-gradient(105deg,#7140db,#432b86);
+  --shell:rgba(19,16,43,.88);--shadow:0 16px 48px #08051c66;
+  --green:#83e5b3;--green-bg:#173b37;--live-bg:#173b37;--warn:#ffc0a5;--warn-bg:#482b3d;
+}
+@media screen {
+  body {background:var(--canvas);background-attachment:fixed}
+  :root[data-theme=dark] body {
+    background-image:
+      radial-gradient(ellipse 66% 25% at -10% 110%,#8547ed 0%,#4c1cb0 47%,#301463 57%,transparent 58%),
+      radial-gradient(ellipse at 91% 8%,#30205b 0%,transparent 44%),
+      radial-gradient(ellipse at 65% 100%,#261d50 0%,transparent 52%),
+      linear-gradient(125deg,#18152f,#12102a 70%,#1d173d);
+  }
+  .topbar,.top {background:var(--shell);border-bottom:1px solid var(--line);backdrop-filter:blur(16px);min-height:76px;padding-inline:clamp(16px,2.4vw,36px)}
+  .brand {gap:12px;min-width:0}
+  .brand img {width:48px;height:48px;border-radius:14px;box-shadow:0 5px 18px #30126b33}
+  .brand h1,.brand > span {color:var(--ink);font-size:clamp(19px,2vw,25px);font-weight:760;letter-spacing:-.7px;line-height:1.15}
+  .brand h1 span,.brand b {color:inherit;font-weight:inherit}
+  .brand-copy {min-width:0;display:grid;gap:4px}
+  .brand-copy small {font-size:12px;color:var(--muted);font-weight:450;letter-spacing:0;white-space:normal}
+  .sidebar,#nav {background:var(--shell);padding:20px 14px;border-color:var(--line)}
+  :root[data-theme=dark] .sidebar button[aria-pressed=true],
+  :root[data-theme=dark] .nav-button[aria-current=page],
+  :root[data-theme=dark] #nav button[aria-current=page] {background:var(--selected);color:#fff;box-shadow:inset 0 1px 0 #ffffff17}
+  .sidebar button,.nav-button,#nav button {min-height:40px;border-radius:10px;font-weight:560}
+  #nav button {background:transparent}
+  #nav button:hover {background:var(--selection)}
+  #nav button[aria-current=page] {background:var(--selected)}
+  .sidebar h2,.nav-group h2,#nav .nav-title {color:var(--muted);letter-spacing:.04em}
+  button,.primary,.secondary,.icon-button,.button,.disk-link {border-radius:11px}
+  .primary,#new:not(.secondary),#nav .primary {background:linear-gradient(105deg,#8c52ff,#6c35e1);color:white;box-shadow:0 4px 12px #6023cb25}
+  .primary:hover,#new:hover:not(.secondary) {filter:brightness(1.09)}
+  input:not([type=checkbox]),select,textarea,.search {border-radius:12px}
+  input[type=search],.search {border-radius:999px}
+  .search input {background:none;border:0}
+  .search input:focus-visible {outline:none}
+  .panel,.settings-panel,.settings-layout nav,.empty,dialog:not(.viewer),.tile {border:1px solid var(--line);border-radius:16px;background:var(--card)}
+  dialog::backdrop {background:#0b081ab8;backdrop-filter:blur(4px)}
+  progress {appearance:none;border:0;overflow:hidden;border-radius:999px;background:var(--field);accent-color:var(--accent)}
+  progress::-webkit-progress-bar {background:var(--field)}
+  progress::-webkit-progress-value {background:linear-gradient(90deg,#7841ee,#b57aff);border-radius:999px}
+  progress::-moz-progress-bar {background:#9c61f8;border-radius:999px}
+  .icon {stroke-width:1.8}
+  .suite-card {min-width:0;border:1px solid var(--line);border-radius:16px;background:var(--card);box-shadow:0 6px 18px #12092914}
+  @media(max-width:780px) {
+    .topbar,.top {min-height:64px;height:auto;padding:10px 12px;gap:8px;backdrop-filter:none}
+    .brand {gap:8px;white-space:normal}
+    .brand img {width:36px;height:36px;border-radius:11px}
+    .brand h1,.brand > span {font-size:17px}
+    .brand-copy small {display:none}
+    .header-actions,.top .actions {gap:5px;flex-shrink:0}
+    .header-actions button,.top .actions button {min-width:40px;min-height:42px}
+    .sidebar button,.nav-button,#nav button {min-height:44px}
+    .settings-panel,.panel {padding:16px}
+  }
+  @media(max-width:380px) {
+    .brand img {display:none}
+    .brand h1,.brand > span {font-size:16px}
+    .header-actions button,.top .actions button {min-width:36px;padding:5px}
+  }
+  @media(prefers-reduced-motion:no-preference) {
+    button {transition:background-color .15s,border-color .15s,filter .15s}
+  }
+}
+
+
+
+@media screen {
+  .layout {gap:0}
+  .queue-main,.browse,.detail {background:transparent}
+  .queue-head {background:transparent;border:0;padding:24px clamp(14px,3vw,34px) 12px}
+  .queue-head h2 {font-size:clamp(22px,2.4vw,30px)}
+  #queue-summary .search {max-width:440px}
+  #jobs {padding:0 clamp(14px,3vw,34px) 32px}
+  .transfer-summary {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:0 clamp(14px,3vw,34px) 20px}
+  .transfer-stat {display:flex;align-items:center;gap:12px;padding:16px;min-height:90px}
+  .transfer-stat .dot {width:40px;height:40px;border-radius:12px;background:linear-gradient(145deg,#8a54ec,#5032a8);color:#fff}
+  .transfer-stat[data-kind=done] .dot {background:#207a5c}
+  .transfer-stat strong {display:block;font-size:clamp(17px,2vw,23px);line-height:1.2;overflow-wrap:anywhere}
+  .transfer-stat small {display:block;color:var(--muted);font-size:12px;margin-top:3px}
+  .job-card {display:flex;align-items:center;gap:10px;padding:4px 12px 4px 4px;margin-bottom:9px}
+  .job {flex:1;align-items:center;gap:12px;padding:12px;min-height:74px;border-radius:12px}
+  .job .dot {width:42px;height:42px;border-radius:12px}
+  .job strong {font-size:15px}
+  .job progress {height:8px;margin-bottom:2px;max-width:100%}
+  .job-meta {font-size:12px}
+  .quick-actions {display:flex;align-items:center;gap:6px;flex:none}
+  .quick-actions button {min-height:40px;min-width:40px;padding:8px;border-radius:999px}
+  .quick-actions .speed {white-space:nowrap;color:var(--muted);font-size:13px;font-weight:600}
+  .detail {border-left:1px solid var(--line);background:var(--shell)}
+  .detail-bar {display:block;background:var(--shell)}
+  .rates {margin-top:24px}
+  @media(min-width:711px) {
+    .layout {grid-template-columns:clamp(176px,18vw,246px) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+    .layout[data-pane=list] .detail {display:none}
+    .layout[data-pane=detail] .queue-main {display:none}
+    .queue-main {border:0}
+  }
+  @media(min-width:1180px) {
+    .layout[data-pane=detail] {grid-template-columns:clamp(176px,17vw,224px) minmax(0,1fr) minmax(320px,.82fr)}
+    .layout[data-pane=detail] .queue-main {display:flex}
+    .layout[data-pane=detail] .transfer-summary {grid-template-columns:repeat(2,minmax(0,1fr))}
+    .layout[data-pane=detail] .quick-actions .speed {display:none}
+    .layout[data-pane=detail] #job-detail,.layout[data-pane=detail] .compose {padding:24px}
+  }
+  @media(max-width:1050px) {.transfer-summary {grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media(max-width:710px) {
+    .sidebar {flex-wrap:nowrap;overflow-x:auto;display:flex;padding:7px;gap:5px;align-items:center}
+    .sidebar button {flex:none;min-height:40px}
+    .sidebar .rates {display:none}
+    .transfer-summary {gap:8px;padding:0 12px 12px}
+    .transfer-stat {padding:10px;min-height:69px;gap:8px}
+    .transfer-stat .dot {width:32px;height:32px}
+    .queue-head {padding:14px 12px 10px}
+    #jobs {padding:0 12px 20px}
+    .job-card {padding:3px 6px 3px 3px;gap:4px}
+    .job {padding:9px 5px;gap:8px}
+    .job .dot {width:32px;height:32px}
+    .quick-actions .speed {display:none}
+    .quick-actions button {min-width:36px;min-height:40px}
+    .detail {border:0}
+  }
+}
+
