@@ -1,4 +1,10 @@
 """On-disk catalogs for UConnect Foto and UConnect Video."""
+try:
+    from pillow_heif import register_heif_opener
+    register_heif_opener()
+except ImportError:
+    pass
+
 import errno
 import hashlib
 import json
@@ -102,6 +108,8 @@ def nfo_details(path):
             continue
         values = {key: root.findtext(key, "").strip() for key in ("title", "plot", "year", "runtime", "director")}
         values["overview"] = values.pop("plot")
+        if values.get("year") and values["year"].isdigit():
+            values["year"] = int(values["year"])
         values["genres"] = [node.text for node in root.findall("genre")[:12] if node.text]
         values["cast"] = [{"name": node.findtext("name"), "role": node.findtext("role", "")}
                           for node in root.findall("actor")[:18] if node.findtext("name")]

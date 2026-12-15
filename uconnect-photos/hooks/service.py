@@ -12,7 +12,9 @@ from urllib.parse import parse_qs, quote, urlsplit
 from catalog import Catalog, Error, VIDEO_UPLOAD_LIMIT
 
 ROOT = pathlib.Path(__file__).parent
-FILES = {"/": "index.html", "/app.css": "app.css", "/app.js": "app.js", "/i18n.js": "i18n.js", "/icon.png": "icon.png", "/tmdb.svg": "tmdb.svg"}
+FILES = {"/": "index.html", "/app.css": "app.css", "/app.js": "app.js", "/i18n.js": "i18n.js", "/icon.png": "icon.png"}
+if (ROOT / "tmdb.svg").is_file():
+    FILES["/tmdb.svg"] = "tmdb.svg"
 CSP = ("default-src 'self'; img-src 'self' https://image.tmdb.org; script-src 'self'; "
        "style-src 'self'; connect-src 'self'; media-src 'self'; base-uri 'none'; "
        "form-action 'none'; frame-ancestors 'none'")

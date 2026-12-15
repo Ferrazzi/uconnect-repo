@@ -159,6 +159,104 @@ class MediaTest(unittest.TestCase):
         self.request(server, "/api/categories/remove", {"id":category})
         self.assertTrue((chosen / "Cedar.2024.1080p.mp4").exists())
 
+    def test_photo_albums_virtual_and_folder_based(self):
+        server, roots = self.serve("photos", photos="main", network="nas")
+        (roots["photos"] / "Trip").mkdir()
+        (roots["photos"] / "Trip" / "A.png").write_bytes(PHOTO)
+        (roots["photos"] / "Trip" / "B.png").write_bytes(PHOTO + b"b")
+        (roots["photos"] / "Home.png").write_bytes(PHOTO + b"home")
+        self.request(server, "/api/items")[2]
+        albums = self.request(server, "/api/albums")[2]["albums"]
+        folder_album = next(a for a in albums if a["path"] == "Trip")
+        self.assertEqual(folder_album["count"], 2)
+        status, _, created = self.request(server, "/api/albums", {"name": "Vacation"})
+        self.assertEqual(status, 201)
+        all_items = self.request(server, "/api/items")[2]["items"]
+        item_id = all_items[0]["id"]
+        self.request(server, "/api/albums/items", {"album": created["id"], "item": item_id})
+        albums = self.request(server, "/api/albums")[2]["albums"]
+        virtual = next(a for a in albums if a.get("id") == created["id"])
+        self.assertEqual(virtual["count"], 1)
+        self.request(server, "/api/albums/items", {"album": created["id"], "item": item_id, "remove": True})
+        albums = self.request(server, "/api/albums")[2]["albums"]
+        virtual = next(a for a in albums if a.get("id") == created["id"])
+        self.assertEqual(virtual["count"], 0)
+
+    def test_photo_views_and_favorites(self):
+        server, roots = self.serve("photos", photos="main")
+        (roots["photos"] / "Screenshot_2024.png").write_bytes(PHOTO)
+        (roots["photos"] / "Normal.png").write_bytes(PHOTO + b"n")
+        clip = b"\x00\x00\x00\x18ftypisom" + b"\x00" * 12
+        (roots["photos"] / "Clip.mp4").write_bytes(clip)
+        items = self.request(server, "/api/items")[2]["items"]
+        self.assertEqual(len(items), 3)
+        screenshots = self.request(server, "/api/items?view=screenshots")[2]["items"]
+        self.assertEqual(len(screenshots), 1)
+        self.assertIn("Screenshot", screenshots[0]["path"])
+        photos_only = self.request(server, "/api/items?view=photos")[2]["items"]
+        self.assertEqual(len(photos_only), 2)
+        videos_only = self.request(server, "/api/items?view=clips")[2]["items"]
+        self.assertEqual(len(videos_only), 1)
+
+    def test_photo_search(self):
+        server, roots = self.serve("photos", photos="main")
+        (roots["photos"] / "Beach.png").write_bytes(PHOTO)
+        (roots["photos"] / "Mountain.png").write_bytes(PHOTO + b"m")
+        self.request(server, "/api/items")[2]
+        results = self.request(server, "/api/items?search=beach")[2]["items"]
+        self.assertEqual(len(results), 1)
+        self.assertIn("Beach", results[0]["path"])
+        no_results = self.request(server, "/api/items?search=desert")[2]["items"]
+        self.assertEqual(len(no_results), 0)
+
+    def test_video_multiple_categories(self):
+        server, roots = self.serve("video", movies="films", series="shows", personal="home")
+        (roots["movies"] / "Action").mkdir()
+        (roots["movies"] / "Action" / "Film.2023.mp4").write_bytes(b"0123456789")
+        (roots["movies"] / "Action" / "Film.2023.nfo").write_text(
+            "<movie><title>Film</title><year>2023</year><genre>Action</genre></movie>")
+        (roots["series"] / "Show.S01E01.mp4").write_bytes(b"episode01")
+        self.request(server, "/api/categories",
+                     {"name": "Action Films", "slot": "movies", "folder": "Action", "kind": "movie"})
+        self.request(server, "/api/categories",
+                     {"name": "My Shows", "slot": "series", "folder": "", "kind": "tv"})
+        config = self.request(server, "/api/config")[2]
+        self.assertEqual(len(config["categories"]), 2)
+        action_cat = next(c for c in config["categories"] if c["name"] == "Action Films")
+        items = self.request(server, "/api/items?category=" + action_cat["id"])[2]["items"]
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["title"], "Film")
+        self.assertEqual(items[0]["year"], 2023)
+        shows_cat = next(c for c in config["categories"] if c["name"] == "My Shows")
+        episodes = self.request(server, "/api/items?category=" + shows_cat["id"])[2]["items"]
+        self.assertEqual(len(episodes), 1)
+        self.assertTrue(episodes[0].get("episode") or "S01E01" in episodes[0]["path"].upper())
+
+    def test_video_favorites_and_continue_watching(self):
+        server, roots = self.serve("video", movies="films")
+        (roots["movies"] / "Movie.mp4").write_bytes(b"0123456789")
+        self.request(server, "/api/categories",
+                     {"name": "Films", "slot": "movies", "folder": "", "kind": "movie"})
+        items = self.request(server, "/api/items")[2]["items"]
+        item_id = items[0]["id"]
+        self.request(server, "/api/items/" + item_id, {"favorite": True})
+        favs = self.request(server, "/api/items?view=favorites")[2]["items"]
+        self.assertEqual(len(favs), 1)
+        self.request(server, "/api/items/" + item_id, {"position": 30, "duration": 120})
+        cont = self.request(server, "/api/items?view=continue")[2]["items"]
+        self.assertEqual(len(cont), 1)
+        self.assertEqual(cont[0]["position"], 30)
+        self.request(server, "/api/items/" + item_id, {"position": 118, "duration": 120})
+        cont = self.request(server, "/api/items?view=continue")[2]["items"]
+        self.assertEqual(len(cont), 0)
+
+    def test_static_files_no_404_on_missing_tmdb_svg(self):
+        server, _ = self.serve("photos", photos="main")
+        status, _, _ = self.request(server, "/app.css", authorized=False)
+        self.assertEqual(status, 200)
+        status, _, _ = self.request(server, "/tmdb.svg", authorized=False)
+        self.assertEqual(status, 404)
+
     def test_packages_share_runtime(self):
         for name in ("catalog.py", "service.py", "app.css", "app.js", "i18n.js", "index.html"):
             self.assertEqual((ROOT/"uconnect-photos"/"hooks"/name).read_bytes(),

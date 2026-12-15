@@ -18,16 +18,18 @@ services:
       STATE_ROOT: /data/state
       PYTHONUNBUFFERED: '1'
       PYTHONDONTWRITEBYTECODE: '1'
-      PYTHONPATH: /runtime
+      PYTHONPATH: /data/runtime
     volumes:
     - ${APP_DATA_DIR}/hooks:/program:ro
     - ${APP_DATA_ROOT:-${APP_DATA_DIR}/data}:/data
     command:
     - sh
     - -ec
-    - 'python -m pip install --retries 1 --timeout 8 --no-cache-dir --only-binary=:all: --target /runtime Pillow==12.3.0
-      || true
-
-      exec python /program/service.py'
-    tmpfs:
-    - /runtime:uid=1000,gid=1000,mode=0700
+    - |
+      if [ ! -f /data/runtime/.done-pillow-12.3.0-heif ]; then
+        mkdir -p /data/runtime
+        rm -f /data/runtime/*.dist-info /data/runtime/.done-*
+        python -m pip install --retries 2 --timeout 15 --no-cache-dir --only-binary=:all: --target /data/runtime Pillow==12.3.0 pillow-heif==0.21.0 || true
+        touch /data/runtime/.done-pillow-12.3.0-heif
+      fi
+      exec python /program/service.py
