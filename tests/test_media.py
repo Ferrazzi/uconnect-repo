@@ -422,6 +422,29 @@ class MediaTest(unittest.TestCase):
         self.assertIn(b"WEBVTT", body)
         self.assertIn(b"00:00:01.500", body)
 
+    def test_scan_progress_api(self):
+        server, _ = self.serve("video", movies="films")
+        status, _, data = self.request(server, "/api/scan/progress")
+        self.assertEqual(status, 200)
+        self.assertIn("running", data)
+
+    def test_scan_log_api(self):
+        server, roots = self.serve("video", movies="films")
+        (roots["movies"] / "Movie.mp4").write_bytes(b"fake")
+        self.request(server, "/api/categories",
+                     {"name": "Films", "slot": "movies", "folder": "", "kind": "movie"})
+        self.request(server, "/api/scan", {})
+        status, _, data = self.request(server, "/api/scan/log")
+        self.assertEqual(status, 200)
+        self.assertIsInstance(data["log"], list)
+        self.assertGreater(len(data["log"]), 0)
+
+    def test_cache_limit_setting(self):
+        server, _ = self.serve("video", movies="films")
+        status, _, data = self.request(server, "/api/settings", {"cacheLimit": 500})
+        self.assertEqual(status, 200)
+        self.assertEqual(data["cacheLimit"], 500)
+
     def test_packages_share_runtime(self):
         for name in ("catalog.py", "service.py", "app.css", "app.js", "i18n.js", "index.html", "hls.min.js"):
             self.assertEqual((ROOT/"uconnect-photos"/"hooks"/name).read_bytes(),

@@ -161,6 +161,10 @@ class Handler(BaseHTTPRequestHandler):
         if get and route == "/api/sync" and catalog.kind == "photos":
             return self.json({**catalog.list(args, sync=True), "workspace": catalog.config()["workspace"],
                               "mediaSync": 2, "videoUploadLimit": VIDEO_UPLOAD_LIMIT})
+        if get and route == "/api/scan/progress":
+            return self.json(catalog.scan_progress)
+        if get and route == "/api/scan/log":
+            return self.json({"log": catalog.scan_log})
         if get and route == "/api/categories/match":
             return self.json(catalog.match_status(args.get("id", "")))
         if get and route == "/api/series" and catalog.kind == "video":

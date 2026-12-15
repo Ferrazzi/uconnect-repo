@@ -66,4 +66,7 @@ Object.assign(it,{"Series":"Serie TV","All series":"Tutte le serie","Season":"St
  "No series found.":"Nessuna serie trovata.","Match series":"Abbina serie","Series metadata updated.":"Metadati della serie aggiornati.",
  "episode":"episodio"});
 Object.assign(en,{"episodes":"episodes","watched":"watched","episode":"episode"});
-Object.assign(it,{"Media info":"Info media","Streaming error.":"Errore di streaming.","Continue watching":"Continua a guardare","Subtitles":"Sottotitoli"});
+Object.assign(it,{"Media info":"Info media","Streaming error.":"Errore di streaming.","Continue watching":"Continua a guardare","Subtitles":"Sottotitoli",
+ "Cache":"Cache","Thumbnail cache limit (MB, 0 = unlimited)":"Limite cache miniature (MB, 0 = illimitato)",
+ "Thumbnails are cleaned after each scan when the limit is set.":"Le miniature vengono pulite dopo ogni scansione quando il limite è impostato.",
+ "Scan log":"Log scansione","Show log":"Mostra log","No scan history.":"Nessuno storico scansioni.","Scanning…":"Scansione…"});

@@ -279,6 +279,9 @@ class Catalog:
         self.upload_lock = threading.Lock()
         self.last_scan = 0
         self.last_unavailable = []
+        self.scan_progress = {"running": False, "total": 0, "done": 0, "category": ""}
+        self.scan_log = []
+        self.cache_limit = 0
         self.streams = StreamManager(state) if kind == "video" else None
         self.match_lock = threading.Lock()
         self.matches = {}
@@ -338,8 +341,10 @@ class Catalog:
         with self.database() as db:
             settings = dict(db.execute("SELECT key,value FROM options"))
             categories = [dict(row) for row in db.execute("SELECT * FROM categories ORDER BY name COLLATE NOCASE")]
+        self.cache_limit = int(settings.get("cache_limit", 0))
         return {"app": self.kind, "workspace": settings["workspace"], "language": settings.get("language", "en"),
                 "theme": settings.get("theme", "dark"), "tmdb": bool(settings.get("tmdb")),
+                "cacheLimit": self.cache_limit,
                 "categories": categories, "slots": list(self.roots)}
 
     def configure(self, body):
@@ -354,6 +359,11 @@ class Catalog:
             if self.kind != "video" or not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{0,2048}", token):
                 raise Error(400, "invalid_token")
             values["tmdb"] = token
+        if "cacheLimit" in body:
+            limit = body["cacheLimit"]
+            if not isinstance(limit, int) or limit < 0:
+                raise Error(400, "invalid_settings")
+            values["cache_limit"] = str(limit)
         with self.database() as db:
             db.executemany("INSERT OR REPLACE INTO options VALUES(?, ?)", values.items())
         return self.config()
@@ -440,12 +450,18 @@ class Catalog:
         with self.scan_lock:
             if not force and time.monotonic() - self.last_scan < 20:
                 return list(self.last_unavailable)
-            for category in self.config()["categories"]:
+            categories = self.config()["categories"]
+            self.scan_progress = {"running": True, "total": len(categories), "done": 0, "category": ""}
+            log_entry = {"start": time.time(), "categories": len(categories), "added": 0, "removed": 0, "errors": 0}
+            for category in categories:
                 key = category["id"]
+                self.scan_progress["category"] = category.get("name", key)
                 try:
                     root = self.folder(category["slot"], category["folder"])
                 except Error:
                     unavailable.append(key)
+                    self.scan_progress["done"] += 1
+                    log_entry["errors"] += 1
                     continue
                 with self.database() as db:
                     old = {row["id"]: row for row in db.execute(
@@ -489,18 +505,43 @@ class Catalog:
                             continue
                         except Error:
                             continue
+                removed_ids = old.keys() - found
                 with self.database() as db:
                     db.executemany("""INSERT INTO items(id,category,path,mtime,size,sha,details) VALUES(?,?,?,?,?,?,?)
                         ON CONFLICT(id) DO UPDATE SET mtime=excluded.mtime,size=excluded.size,sha=excluded.sha,details=excluded.details""", updates)
                     if not errors:
-                        db.executemany("DELETE FROM items WHERE id=?", ((item_id,) for item_id in old.keys() - found))
+                        db.executemany("DELETE FROM items WHERE id=?", ((item_id,) for item_id in removed_ids))
+                log_entry["added"] += len(updates)
+                log_entry["removed"] += len(removed_ids) if not errors else 0
+                log_entry["errors"] += len(errors)
                 if errors:
                     unavailable.append(key)
+                self.scan_progress["done"] += 1
             if self.kind == "video":
                 self._group_series()
             self.last_unavailable = list(unavailable)
             self.last_scan = time.monotonic()
+            self.scan_progress = {"running": False, "total": 0, "done": 0, "category": ""}
+            log_entry["end"] = time.time()
+            log_entry["duration"] = round(log_entry["end"] - log_entry["start"], 2)
+            self.scan_log.append(log_entry)
+            if len(self.scan_log) > 50:
+                self.scan_log = self.scan_log[-50:]
+            if self.cache_limit > 0:
+                self._cleanup_cache()
         return unavailable
+
+    def _cleanup_cache(self):
+        thumb_dir = self.state / "thumbnails"
+        if not thumb_dir.is_dir():
+            return
+        files = sorted(thumb_dir.iterdir(), key=lambda f: f.stat().st_mtime)
+        total = sum(f.stat().st_size for f in files)
+        limit = self.cache_limit * 1024 * 1024
+        while total > limit and files:
+            oldest = files.pop(0)
+            total -= oldest.stat().st_size
+            oldest.unlink(missing_ok=True)
 
     def _group_series(self):
         with self.database() as db:

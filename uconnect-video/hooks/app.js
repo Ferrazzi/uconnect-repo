@@ -323,6 +323,7 @@ async function refresh(append=false) {
 }
 async function scan() {
  try {
+   report(tr("Scanning…"));
    const status=await api("/api/scan",{});await refresh();
    report(tr(status.unavailable.length?"Some folders are unavailable.":"Scan finished."),!!status.unavailable.length);
  }catch(error){reportError(error);}
@@ -369,6 +370,22 @@ function settings() {
     el("p",{class:"hint"},tr("This product uses the TMDB API but is not endorsed or certified by TMDB.")," ",
       el("a",{href:"https://www.themoviedb.org/",target:"_blank",rel:"noreferrer noopener"},el("img",{class:"tmdb-logo",alt:"TMDB",src:"/tmdb.svg"})))));
  }
+ const cacheInput=input(String(state.config.cacheLimit||0),{type:"number",min:"0",step:"100"});
+ panels.push(el("section",{class:"panel"},el("h2",{},tr("Cache")),
+   form([field(tr("Thumbnail cache limit (MB, 0 = unlimited)"),cacheInput)],
+     ()=>saveSettings({cacheLimit:parseInt(cacheInput.value)||0})),
+   el("p",{class:"hint"},tr("Thumbnails are cleaned after each scan when the limit is set."))));
+ const logBox=el("div",{class:"scan-log"});
+ panels.push(el("section",{class:"panel"},el("h2",{},tr("Scan log")),
+   btn(tr("Show log"),async()=>{
+     try{const data=await api("/api/scan/log");
+       if(!data.log.length){logBox.textContent=tr("No scan history.");return;}
+       logBox.replaceChildren(...data.log.slice(-10).reverse().map(entry=>
+         el("p",{class:"hint"},new Date(entry.start*1000).toLocaleString()+" — "+
+           entry.duration+"s, +"+entry.added+" -"+entry.removed+
+           (entry.errors?" ("+entry.errors+" errors)":""))));
+     }catch(error){reportError(error);}
+   },"scan"),logBox));
  content.replaceChildren(el("div",{class:"settings"},panels));
 }
 function categoryForm(item={}) {

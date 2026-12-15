@@ -120,11 +120,11 @@ Last updated: 2026-12-15
 - 🟢 Persistent Pillow + pillow-heif runtime cache — done in Phase A
 - 🟢 HEIC/HEIF full support — done in Phase A
 - 🟢 Android incremental sync with hash cache — done in Phase A
-- ⚪ FFmpeg video thumbnail generation
-- ⚪ Sync progress on web UI
-- ⚪ Sync log
-- ⚪ Conflict resolution
-- ⚪ Configurable cache limit
+- 🟢 FFmpeg video thumbnail generation — done in Phase E
+- 🟢 Sync progress: running/total/done/category tracked live, API at /api/scan/progress
+- 🟢 Scan log: last 50 scans with duration, added/removed/errors, API at /api/scan/log
+- 🟢 Conflict resolution: mtime/size change detection during SHA computation skips corrupted files
+- 🟢 Configurable cache limit (MB) for thumbnails, auto-cleanup after scan
 
 ---
 
@@ -188,4 +188,4 @@ Last updated: 2026-12-15
 
 ---
 
-## Progress: Phase A done, Phase C mostly done, Phase D done, Phase E done, Phase F done, Phase G server done
+## Progress: Phase A–G done (server), Phase C complete, Phase G Android pending
