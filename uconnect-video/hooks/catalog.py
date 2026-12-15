@@ -120,6 +120,7 @@ class Catalog:
         self.scan_lock = threading.Lock()
         self.upload_lock = threading.Lock()
         self.last_scan = 0
+        self.last_unavailable = []
         self.match_lock = threading.Lock()
         self.matches = {}
         with self.database() as db:
@@ -261,11 +262,11 @@ class Catalog:
 
     def scan(self, force=False):
         if not force and time.monotonic() - self.last_scan < 20:
-            return []
+            return list(self.last_unavailable)
         unavailable = []
         with self.scan_lock:
             if not force and time.monotonic() - self.last_scan < 20:
-                return []
+                return list(self.last_unavailable)
             for category in self.config()["categories"]:
                 key = category["id"]
                 try:
@@ -296,9 +297,11 @@ class Catalog:
                                 continue
                             sha = digest(path) if self.kind == "photos" and key == "photos" else ""
                             # Never publish a hash for a file that changed while being read.
-                            if sha and (current := path.stat()) and (current.st_size, current.st_mtime_ns) != (stat.st_size, stat.st_mtime_ns):
-                                errors.append(path)
-                                continue
+                            if sha:
+                                current = path.stat()
+                                if (current.st_size, current.st_mtime_ns) != (stat.st_size, stat.st_mtime_ns):
+                                    errors.append(path)
+                                    continue
                             details = self.details(path, stat)
                             if self.kind == "photos" and details.get("mediaType") == "photo":
                                 for extension in (".mov", ".MOV", ".mp4", ".MP4"):
@@ -308,7 +311,10 @@ class Catalog:
                                         details["motionId"] = hashlib.sha256((key + "\0" + motion).encode()).hexdigest()
                                         break
                             updates.append((item_id, key, value, stat.st_mtime_ns, stat.st_size, sha, json.dumps(details)))
-                        except (OSError, Error):
+                        except OSError as error:
+                            errors.append(error)
+                            continue
+                        except Error:
                             continue
                 with self.database() as db:
                     db.executemany("""INSERT INTO items(id,category,path,mtime,size,sha,details) VALUES(?,?,?,?,?,?,?)
@@ -317,6 +323,7 @@ class Catalog:
                         db.executemany("DELETE FROM items WHERE id=?", ((item_id,) for item_id in old.keys() - found))
                 if errors:
                     unavailable.append(key)
+            self.last_unavailable = list(unavailable)
             self.last_scan = time.monotonic()
         return unavailable
 
