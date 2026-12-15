@@ -34,6 +34,8 @@ VIDEO_UPLOAD_LIMIT = 8 * 1024 * 1024 * 1024
 SHA = re.compile(r"[0-9a-f]{64}")
 ART = re.compile(r"/[A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp)")
 EPISODE = re.compile(r"(?i)\bS(\d{1,2})E(\d{1,3})\b")
+SUBTITLE_EXT = {".srt", ".vtt", ".ass", ".ssa", ".sub"}
+SRT_TIME = re.compile(r"(\d{2}):(\d{2}):(\d{2}),(\d{3})")
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -981,6 +983,83 @@ class Catalog:
             return result
         except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
             return path
+
+    def subtitles(self, item_id):
+        """Find subtitle files adjacent to the video file."""
+        if self.kind != "video":
+            return []
+        row = self.item(item_id)
+        path = self.file(row)
+        result = []
+        for sub in sorted(path.parent.iterdir()):
+            if sub.suffix.lower() not in SUBTITLE_EXT:
+                continue
+            if not sub.stem.lower().startswith(path.stem.lower()):
+                continue
+            rest = sub.stem[len(path.stem):]
+            lang = rest.lstrip(".").lower() if rest else ""
+            label = lang if lang else "default"
+            result.append({"file": sub.name, "lang": lang or "und", "label": label,
+                           "format": sub.suffix[1:].lower()})
+        return result
+
+    def subtitle_file(self, item_id, filename):
+        """Serve a subtitle file, converting SRT to WebVTT if needed."""
+        if self.kind != "video":
+            raise Error(404, "not_found")
+        row = self.item(item_id)
+        path = self.file(row)
+        sub = path.parent / filename
+        if not sub.is_file() or sub.suffix.lower() not in SUBTITLE_EXT:
+            raise Error(404, "not_found")
+        if not sub.resolve().parent == path.resolve().parent:
+            raise Error(400, "invalid_path")
+        if sub.suffix.lower() == ".srt":
+            return self._srt_to_vtt(sub), "text/vtt"
+        if sub.suffix.lower() in (".ass", ".ssa"):
+            return self._ass_to_vtt(sub), "text/vtt"
+        return sub, "text/vtt"
+
+    @staticmethod
+    def _srt_to_vtt(path):
+        text = path.read_text(encoding="utf-8", errors="replace")
+        vtt = "WEBVTT\n\n" + SRT_TIME.sub(r"\1:\2:\3.\4", text)
+        cache = path.with_suffix(".vtt.cache")
+        cache.write_text(vtt, encoding="utf-8")
+        return cache
+
+    @staticmethod
+    def _ass_to_vtt(path):
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        vtt_lines = ["WEBVTT", ""]
+        in_events = False
+        fmt = []
+        for line in lines:
+            if line.strip().lower() == "[events]":
+                in_events = True
+                continue
+            if line.strip().startswith("[") and in_events:
+                break
+            if in_events and line.lower().startswith("format:"):
+                fmt = [f.strip().lower() for f in line.split(":", 1)[1].split(",")]
+            elif in_events and line.lower().startswith("dialogue:"):
+                parts = line.split(":", 1)[1].split(",", len(fmt) - 1)
+                if len(parts) >= len(fmt):
+                    vals = dict(zip(fmt, parts))
+                    start = vals.get("start", "0:00:00.00").strip()
+                    end = vals.get("end", "0:00:00.00").strip()
+                    text = vals.get("text", "").strip()
+                    text = re.sub(r"\{[^}]*\}", "", text).replace("\\N", "\n")
+                    if len(start.split(":")[0]) == 1:
+                        start = "0" + start
+                    if len(end.split(":")[0]) == 1:
+                        end = "0" + end
+                    vtt_lines.append(f"{start} --> {end}")
+                    vtt_lines.append(text)
+                    vtt_lines.append("")
+        cache = path.with_suffix(".vtt.cache")
+        cache.write_text("\n".join(vtt_lines), encoding="utf-8")
+        return cache
 
     def stream_info(self, item_id):
         """Return streaming mode info for a video item."""

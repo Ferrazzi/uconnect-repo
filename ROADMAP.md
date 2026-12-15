@@ -8,7 +8,7 @@ Last updated: 2026-12-15
 | UConnect Download | 0.4.5 |
 | UConnect Note | 0.3.3 |
 | UConnect Foto | 0.1.4 |
-| UConnect Video | 0.3.0 |
+| UConnect Video | 0.4.0 |
 
 ---
 
@@ -167,13 +167,16 @@ Last updated: 2026-12-15
 
 ---
 
-## Phase G — Advanced Player
-- ⚪ ExoPlayer/Media3 on Android
-- ⚪ Subtitle support (SRT, WebVTT, ASS)
-- ⚪ Track selection (audio/subtitle)
-- ⚪ Quality selection
-- ⚪ PiP on Android
-- ⚪ Browser player improvements
+## Phase G — Video 0.4.0 (Advanced Player) — DONE (Server)
+- 🟢 Subtitle discovery: scan adjacent .srt/.vtt/.ass/.ssa files by video name + language suffix
+- 🟢 SRT→WebVTT conversion (comma→dot timestamps, WEBVTT header)
+- 🟢 ASS/SSA→WebVTT conversion (strip formatting tags, parse Dialogue lines)
+- 🟢 Subtitle serving at `/sub/<id>/<filename>` with text/vtt content type
+- 🟢 API: GET `/api/items/<id>/subtitles` lists available subtitle files
+- 🟢 Browser player: `<track>` elements auto-loaded, native browser subtitle picker
+- 🟢 2 new subtitle tests (discovery, SRT→VTT conversion)
+- ⚪ ExoPlayer/Media3 on Android (android-app repo)
+- ⚪ PiP on Android (android-app repo)
 
 ---
 
@@ -185,4 +188,4 @@ Last updated: 2026-12-15
 
 ---
 
-## Progress: Phase A done, Phase C mostly done, Phase D done, Phase E done, Phase F done
+## Progress: Phase A done, Phase C mostly done, Phase D done, Phase E done, Phase F done, Phase G server done

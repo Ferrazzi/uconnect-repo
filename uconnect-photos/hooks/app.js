@@ -542,6 +542,14 @@ async function play(item) {
      }else{video.src=asset(item);}
    }catch(error){video.src=asset(item);}
  }
+ api("/api/items/"+item.id+"/subtitles").then(data=>{
+   (data.subtitles||[]).forEach((sub,i)=>{
+     const track=el("track",{kind:"subtitles",label:sub.label,srclang:sub.lang,
+       src:"/sub/"+item.id+"/"+sub.file});
+     if(i===0)track.default=true;
+     video.appendChild(track);
+   });
+ }).catch(()=>{});
  let last=0;
  const remember=force=>{
    if(photos()||!Number.isFinite(video.duration)||!video.currentTime||(!force&&Math.abs(last-video.currentTime)<8))return;

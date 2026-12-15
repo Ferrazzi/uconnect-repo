@@ -1,7 +1,7 @@
 manifestVersion: 1
 id: uconnect-video
 name: UConnect Video
-version: "0.3.0"
+version: "0.4.0"
 tagline: A personal library for movies, series and home videos
 description: Connect folders to categories and browse your library of movies, series and personal
   videos. Automatically group TV shows into series with seasons and episodes. Read local NFO metadata

@@ -392,6 +392,36 @@ class MediaTest(unittest.TestCase):
         self.assertEqual(data["mode"], "hls")
         self.assertIn("/stream/", data["hlsUrl"])
 
+    def test_video_subtitles_discovery(self):
+        server, roots = self.serve("video", movies="films")
+        (roots["movies"] / "Movie.mp4").write_bytes(b"fake-mp4")
+        (roots["movies"] / "Movie.srt").write_text(
+            "1\n00:00:01,000 --> 00:00:02,000\nHello\n", encoding="utf-8")
+        (roots["movies"] / "Movie.en.srt").write_text(
+            "1\n00:00:01,000 --> 00:00:02,000\nHello\n", encoding="utf-8")
+        self.request(server, "/api/categories",
+                     {"name": "Films", "slot": "movies", "folder": "", "kind": "movie"})
+        items = self.request(server, "/api/items")[2]["items"]
+        item_id = items[0]["id"]
+        status, _, data = self.request(server, f"/api/items/{item_id}/subtitles")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(data["subtitles"]), 2)
+
+    def test_video_subtitle_srt_to_vtt(self):
+        server, roots = self.serve("video", movies="films")
+        (roots["movies"] / "Movie.mp4").write_bytes(b"fake-mp4")
+        (roots["movies"] / "Movie.srt").write_text(
+            "1\n00:00:01,500 --> 00:00:03,000\nTest line\n", encoding="utf-8")
+        self.request(server, "/api/categories",
+                     {"name": "Films", "slot": "movies", "folder": "", "kind": "movie"})
+        items = self.request(server, "/api/items")[2]["items"]
+        item_id = items[0]["id"]
+        status, _, body = self.request(server, f"/sub/{item_id}/Movie.srt",
+                                       authorized=False)
+        self.assertEqual(status, 200)
+        self.assertIn(b"WEBVTT", body)
+        self.assertIn(b"00:00:01.500", body)
+
     def test_packages_share_runtime(self):
         for name in ("catalog.py", "service.py", "app.css", "app.js", "i18n.js", "index.html", "hls.min.js"):
             self.assertEqual((ROOT/"uconnect-photos"/"hooks"/name).read_bytes(),

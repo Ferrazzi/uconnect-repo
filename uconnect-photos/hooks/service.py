@@ -143,7 +143,12 @@ class Handler(BaseHTTPRequestHandler):
                 raise Error(404, "not_found")
             ctype = "application/vnd.apple.mpegurl" if name.endswith(".m3u8") else "video/mp2t"
             return self.serve_file(path, media=True, content_type=ctype)
-        if not route.startswith("/api/") and not route.startswith("/stream/"):
+        sub = re.fullmatch(r"/sub/([0-9a-f]{64})/(.+)", route)
+        if get and sub and catalog.kind == "video":
+            sid, fname = sub.groups()
+            path, ctype = catalog.subtitle_file(sid, fname)
+            return self.serve_file(path, media=True, content_type=ctype)
+        if not route.startswith("/api/") and not route.startswith("/stream/") and not route.startswith("/sub/"):
             raise Error(404, "not_found")
         if self.headers.get("X-UConnect-Client") != "1":
             raise Error(403, "invalid_client")
@@ -205,7 +210,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 if get:
                     return self.json(catalog.get_series(sid))
-        item = re.fullmatch(r"/api/items/([0-9a-f]{64})(?:/(candidates|metadata|next|info|stream|stream-stop))?", route)
+        item = re.fullmatch(r"/api/items/([0-9a-f]{64})(?:/(candidates|metadata|next|info|stream|stream-stop|subtitles))?", route)
         if item:
             key, action = item.groups()
             if action is None:
@@ -228,6 +233,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(catalog.start_stream(key, body.get("startTime", 0)))
             if action == "stream-stop" and self.command == "POST" and catalog.kind == "video":
                 return self.json(catalog.stop_stream(key))
+            if action == "subtitles" and get and catalog.kind == "video":
+                return self.json({"subtitles": catalog.subtitles(key)})
         raise Error(404, "not_found")
 
     def serve(self):
