@@ -87,6 +87,23 @@ class MediaTest(unittest.TestCase):
         self.request(server, "/api/items/" + first["id"], {"trashed": False})
         self.assertEqual(len(self.request(server, "/api/sync")[2]["items"]), 3)
 
+    def test_photo_sync_includes_personal_videos_on_opt_in(self):
+        server, roots = self.serve("photos", photos="main")
+        clip = b"\x00\x00\x00\x18ftypisom" + b"video fixture"
+        (roots["photos"] / "old.mp4").write_bytes(clip)
+        legacy = self.request(server, "/api/sync")[2]
+        self.assertEqual(legacy["items"], [])
+        full = self.request(server, "/api/sync?media=all")[2]
+        self.assertEqual(full["items"][0]["sha"], hashlib.sha256(clip).hexdigest())
+        self.assertEqual(full["items"][0]["mediaType"], "video")
+        status, _, uploaded = self.upload(server, full["workspace"], "Camera/new.mp4", clip + b"2")
+        self.assertEqual(status, 201)
+        self.assertEqual(uploaded["sha"], hashlib.sha256(clip + b"2").hexdigest())
+        self.assertEqual(self.request(server, "/media/" + uploaded["id"])[2], clip + b"2")
+        self.assertEqual(len(self.request(server, "/api/sync?media=all")[2]["items"]), 2)
+        self.assertEqual(self.request(server, "/api/sync")[2]["items"], [])
+        self.assertEqual(self.request(server, "/api/config")[2]["syncMediaVersion"], 2)
+
     def test_video_categories_metadata_and_range(self):
         server, roots = self.serve("video", movies="library")
         chosen = roots["movies"] / "Independent"
