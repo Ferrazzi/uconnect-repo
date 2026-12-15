@@ -28,6 +28,7 @@ const errors={torrent_engine_unavailable:'The torrent engine is unavailable. Dir
   too_many_attempts:'Too many attempts. Wait a minute and try again.',
   invalid_language:'Choose English or Italiano.'};
 let current={jobs:[]}, busy=false, signedIn=false, accessRequired=false;
+let storageInfo=null,storageBusy=false,storageNext=0,storageGeneration=0;
 let token=sessionStorage.getItem('uconnect-session')||'';
 const login=document.getElementById('login'), newButton=document.getElementById('new');
 const loginUser=document.getElementById('login-user'), loginPassword=document.getElementById('login-password');
@@ -96,6 +97,7 @@ function storeToken(value){
 }
 function lockQueue(){
   signedIn=false;accessRequired=true;storeToken('');
+  storageInfo=null;storageNext=0;storageGeneration++;
   login.hidden=false;newButton.hidden=true;signOut.hidden=true;refreshButton.hidden=true;settingsOpen.hidden=true;
   dashboard.hidden=true;settingsDialog.hidden=true;
   compose.hidden=true;newButton.setAttribute('aria-expanded','false');
@@ -161,7 +163,7 @@ function connectionStatus(state,label){
 const categories={all:'Queue',active:'Active',queued:'Queued',paused:'Paused',waiting:'Action required',done:'Completed',torrent:'Torrent',failed:'Errors'};
 const jobBytes=job=>bytes(job.received||0)+(job.total?' / '+bytes(job.total):'');
 const jobStatus=job=>t(states[job.status]||job.status);
-const matchesFilter=(job,key)=>key==='all'||(key==='queued'?job.status==='queued':key==='torrent'?job.kind==='torrent':(groups[key]||[]).includes(job.status));
+const matchesFilter=(job,key)=>key==='all'||(key==='queued'?job.status==='queued':key==='torrent'?['torrent','magnet'].includes(job.kind):(groups[key]||[]).includes(job.status));
 
 function showCompose(show){
   compose.hidden=!show;
@@ -192,12 +194,20 @@ function render(){
     ['active','Active','down',current.jobs.filter(job=>['running','metadata','checking','seeding'].includes(job.status)).length],
     ['queued','Queued','queue',current.jobs.filter(job=>job.status==='queued').length],
     ['done','Completed','check',current.jobs.filter(job=>['completed','seeding'].includes(job.status)).length],
-    ['rate','Download rate','down',bytes(current.download_speed||0)+'/s']
+    storageInfo?.available&&storageInfo.total>0
+      ?['storage','Storage','drive',bytes(storageInfo.used)]
+      :['rate','Download rate','down',bytes(current.download_speed||0)+'/s']
   ];
   stats.replaceChildren(...facts.map(([kind,label,glyph,value])=>{
     const card=element('div',undefined,'suite-card transfer-stat');card.dataset.kind=kind;
     const mark=element('span',undefined,'dot');mark.append(icon(glyph));
-    const copy=element('div');copy.append(element('strong',String(value)),element('small',t(label)));
+    const copy=element('div');copy.className='stat-copy';
+    copy.append(element('strong',String(value)),element('small',t(label)));
+    if(kind==='storage'){
+      copy.append(element('small',t('of')+' '+bytes(storageInfo.total)));
+      const bar=element('progress');bar.max=storageInfo.total;bar.value=storageInfo.used;
+      bar.setAttribute('aria-label',t('Storage'));copy.append(bar);
+    }
     card.append(mark,copy);return card;
   }));
   jobs.replaceChildren();
@@ -473,6 +483,7 @@ settingsForm.onsubmit=async event=>{
   const submit=settingsForm.querySelector('button[type="submit"]');submit.disabled=true;
   try{
     const result=await api('/api/settings',body);settingsRevision=result.revision;
+    storageInfo=null;storageNext=0;storageGeneration++;
     settingsStatus.textContent=t(result.torrent_applied?'Settings saved.':'Settings saved. Transmission will apply them when available.');
   }catch(e){settingsStatus.textContent=e.message}
   finally{submit.disabled=false}
@@ -533,6 +544,16 @@ document.getElementById('files-prev').onclick=()=>{fileOffset=Math.max(0,fileOff
 document.getElementById('files-next').onclick=()=>{fileOffset+=filePageSize;loadFiles()};
 document.getElementById('files-close').onclick=()=>filesDialog.close();
 filesDialog.onclose=()=>{fileRequest++;fileJob=null};
+async function refreshStorage(){
+  if(!signedIn||storageBusy||Date.now()<storageNext)return;
+  storageBusy=true;storageNext=Date.now()+60000;
+  const generation=storageGeneration;
+  try{
+    const info=await api('/api/storage');
+    if(signedIn&&generation===storageGeneration)storageInfo=info;
+  }catch(error){if(generation===storageGeneration)storageInfo=null;}
+  finally{storageBusy=false;}
+}
 async function refresh(){
   if(busy)return;
   busy=true;
@@ -540,6 +561,7 @@ async function refresh(){
     const updated=await api('/api/jobs');
     if(login.hidden===false)return;
     current=updated;signedIn=true;
+    refreshStorage();
     dashboard.hidden=!settingsDialog.hidden;newButton.hidden=!settingsDialog.hidden;
     signOut.hidden=!accessRequired;refreshButton.hidden=false;settingsOpen.hidden=false;
     connectionStatus('online','Server connected');

@@ -318,3 +318,9 @@ dialog .bar {margin-bottom:7px}
   .queue-head {padding-bottom:10px}
   #count {margin-bottom:5px}
 }
+
+@media screen {
+  .transfer-stat .stat-copy {min-width:0;flex:1}
+  .transfer-stat[data-kind=storage] strong {font-size:clamp(16px,1.8vw,22px)}
+  .transfer-stat[data-kind=storage] progress {height:5px;margin:6px 0 0}
+}

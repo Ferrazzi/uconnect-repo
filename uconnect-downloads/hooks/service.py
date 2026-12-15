@@ -603,6 +603,18 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/jobs":
                 self.output(200, self.snapshot())
                 return
+            if url.path == "/api/storage":
+                # Separate from queue polling so a slow mounted drive cannot delay
+                # updates of transfer progress. Do not expose filesystem paths.
+                queue = self.server.queue
+                try:
+                    destination = subfolder(queue.root, queue.settings()["download_subfolder"])
+                    usage = shutil.disk_usage(destination)
+                    data = {"available": True, "total": usage.total, "used": usage.used, "free": usage.free}
+                except (OSError, DownloadError):
+                    data = {"available": False}
+                self.output(200, data)
+                return
             if url.path == "/api/settings":
                 self.output(200, self.server.queue.settings())
                 return
