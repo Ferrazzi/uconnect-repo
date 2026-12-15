@@ -28,6 +28,7 @@ const errors={torrent_engine_unavailable:'The torrent engine is unavailable. Dir
   too_many_attempts:'Too many attempts. Wait a minute and try again.',
   invalid_language:'Choose English or Italiano.'};
 let current={jobs:[]}, busy=false, signedIn=false, accessRequired=false;
+let storageInfo=null,storageBusy=false,storageNext=0,storageGeneration=0;
 let token=sessionStorage.getItem('uconnect-session')||'';
 const login=document.getElementById('login'), newButton=document.getElementById('new');
 const loginUser=document.getElementById('login-user'), loginPassword=document.getElementById('login-password');
@@ -36,6 +37,11 @@ let filter='all', selectedJob=null, initial=true, actionInFlight=false;
 const narrow=matchMedia('(max-width:710px)');
 const shortcuts=Array.from(document.querySelectorAll('.sidebar [data-filter]'));
 const search=document.getElementById('queue-search');
+const searchLabel=search.closest('label'),wideHeader=matchMedia('(min-width:1101px)');
+function placeSearch(){
+  (wideHeader.matches?$('header-search'):$('queue-summary')).append(searchLabel);
+}
+wideHeader.addEventListener('change',placeSearch);placeSearch();
 const settingsDialog=document.getElementById('settings-dialog'), filesDialog=document.getElementById('files-dialog');
 const browserDialog=$('browser-dialog'), browserLink=$('browser-link'), browserStatus=$('browser-status');
 const browserForm=$('browser-form'), directLink=$('browser-direct-url'), browserFile=$('browser-file');
@@ -91,6 +97,7 @@ function storeToken(value){
 }
 function lockQueue(){
   signedIn=false;accessRequired=true;storeToken('');
+  storageInfo=null;storageNext=0;storageGeneration++;
   login.hidden=false;newButton.hidden=true;signOut.hidden=true;refreshButton.hidden=true;settingsOpen.hidden=true;
   dashboard.hidden=true;settingsDialog.hidden=true;
   compose.hidden=true;newButton.setAttribute('aria-expanded','false');
@@ -153,10 +160,10 @@ function connectionStatus(state,label){
   $('connection').title=t(label);
 }
 
-const categories={all:'Queue',active:'Active',paused:'Paused',waiting:'Action required',done:'Completed',failed:'Errors'};
+const categories={all:'Queue',active:'Active',queued:'Queued',paused:'Paused',waiting:'Action required',done:'Completed',torrent:'Torrent',failed:'Errors'};
 const jobBytes=job=>bytes(job.received||0)+(job.total?' / '+bytes(job.total):'');
 const jobStatus=job=>t(states[job.status]||job.status);
-const matchesFilter=(job,key)=>key==='all'||groups[key].includes(job.status);
+const matchesFilter=(job,key)=>key==='all'||(key==='queued'?job.status==='queued':key==='torrent'?['torrent','magnet'].includes(job.kind):(groups[key]||[]).includes(job.status));
 
 function showCompose(show){
   compose.hidden=!show;
@@ -171,10 +178,8 @@ function render(){
   const needle=search.value.trim().toLocaleLowerCase(webLanguage);
   const shown=current.jobs.filter(job=>matchesFilter(job,filter)&&job.name.toLocaleLowerCase(webLanguage).includes(needle));
   if(!shown.some(job=>job.id===selectedJob))selectedJob=null;
-  if(initial&&shown.length){
-    if(!narrow.matches)selectedJob=shown[0].id;
-    initial=false;
-  }
+  if(initial&&shown.length)initial=false;
+  if(!selectedJob&&compose.hidden)dashboard.dataset.pane='list';
   for(const button of shortcuts){
     const category=button.dataset.filter;
     button.setAttribute('aria-pressed',String(category===filter));
@@ -184,9 +189,30 @@ function render(){
   $('count').textContent=shown.length+' / '+current.jobs.length+' '+t('tasks');
   $('dl').textContent=bytes(current.download_speed||0)+'/s';
   $('ul').textContent=bytes(current.upload_speed||0)+'/s';
+  const stats=$('transfer-summary');
+  const facts=[
+    ['active','Active','down',current.jobs.filter(job=>['running','metadata','checking','seeding'].includes(job.status)).length],
+    ['queued','Queued','queue',current.jobs.filter(job=>job.status==='queued').length],
+    ['done','Completed','check',current.jobs.filter(job=>['completed','seeding'].includes(job.status)).length],
+    storageInfo?.available&&storageInfo.total>0
+      ?['storage','Storage','drive',bytes(storageInfo.used)]
+      :['rate','Download rate','down',bytes(current.download_speed||0)+'/s']
+  ];
+  stats.replaceChildren(...facts.map(([kind,label,glyph,value])=>{
+    const card=element('div',undefined,'suite-card transfer-stat');card.dataset.kind=kind;
+    const mark=element('span',undefined,'dot');mark.append(icon(glyph));
+    const copy=element('div');copy.className='stat-copy';
+    copy.append(element('strong',String(value)),element('small',t(label)));
+    if(kind==='storage'){
+      copy.append(element('small',t('of')+' '+bytes(storageInfo.total)));
+      const bar=element('progress');bar.max=storageInfo.total;bar.value=storageInfo.used;
+      bar.setAttribute('aria-label',t('Storage'));copy.append(bar);
+    }
+    card.append(mark,copy);return card;
+  }));
   jobs.replaceChildren();
   if(!shown.length)jobs.append(element('p',t('No downloads in this view'),'empty'));
-  for(const job of shown)jobs.append(jobRow(job));
+  for(const job of shown)jobs.append(jobCard(job));
   renderDetail();
   if(focus)Array.from(dashboard.querySelectorAll('button[data-focus]')).find(button=>button.dataset.focus===focus)?.focus({preventScroll:true});
 }
@@ -199,6 +225,23 @@ function progressBar(job){
   return progress;
 }
 
+function jobCard(job){
+  const card=element('div',undefined,'suite-card job-card');
+  const row=jobRow(job), controls=element('div',undefined,'quick-actions');
+  if(job.download_speed>0)controls.append(element('span',bytes(job.download_speed)+'/s','speed'));
+  const action=(actions[job.status]||[]).find(([key])=>['pause','resume'].includes(key));
+  if(action){
+    const button=element('button',undefined,'secondary');
+    button.type='button';button.title=t(action[1]);button.setAttribute('aria-label',t(action[1])+' '+job.name);
+    button.dataset.focus=job.id+'-quick-'+action[0];button.disabled=actionInFlight;
+    if(action[0]==='pause')button.append(icon('pause'));else button.textContent='▶';
+    button.onclick=()=>operate(job,action[0]);controls.append(button);
+  }
+  const more=element('button','⋯','secondary');more.type='button';more.title=t('Download details');
+  more.setAttribute('aria-label',t('Download details')+' '+job.name);
+  more.dataset.focus=job.id+'-more';more.onclick=()=>row.click();
+  controls.append(more);card.append(row,controls);return card;
+}
 function jobRow(job){
   const button=element('button',undefined,'job'), dot=element('span',undefined,'dot');
   button.type='button';
@@ -276,7 +319,7 @@ async function operate(job,action){
     await api('/api/jobs/'+job.id+'/'+action,{});
     await refresh();
   }catch(e){message.textContent=e.message;}
-  finally{actionInFlight=false;renderDetail();}
+  finally{actionInFlight=false;render();}
 }
 
 async function openBrowserStep(job){
@@ -418,6 +461,7 @@ function closeSettings(){
   settingsOpen.focus();
 }
 $('settings-close').onclick=closeSettings;
+$('sidebar-settings').onclick=()=>settingsOpen.click();
 languageForm.onsubmit=async event=>{
   event.preventDefault();
   const save=languageForm.querySelector('button[type="submit"]');
@@ -439,6 +483,7 @@ settingsForm.onsubmit=async event=>{
   const submit=settingsForm.querySelector('button[type="submit"]');submit.disabled=true;
   try{
     const result=await api('/api/settings',body);settingsRevision=result.revision;
+    storageInfo=null;storageNext=0;storageGeneration++;
     settingsStatus.textContent=t(result.torrent_applied?'Settings saved.':'Settings saved. Transmission will apply them when available.');
   }catch(e){settingsStatus.textContent=e.message}
   finally{submit.disabled=false}
@@ -499,6 +544,16 @@ document.getElementById('files-prev').onclick=()=>{fileOffset=Math.max(0,fileOff
 document.getElementById('files-next').onclick=()=>{fileOffset+=filePageSize;loadFiles()};
 document.getElementById('files-close').onclick=()=>filesDialog.close();
 filesDialog.onclose=()=>{fileRequest++;fileJob=null};
+async function refreshStorage(){
+  if(!signedIn||storageBusy||Date.now()<storageNext)return;
+  storageBusy=true;storageNext=Date.now()+60000;
+  const generation=storageGeneration;
+  try{
+    const info=await api('/api/storage');
+    if(signedIn&&generation===storageGeneration)storageInfo=info;
+  }catch(error){if(generation===storageGeneration)storageInfo=null;}
+  finally{storageBusy=false;}
+}
 async function refresh(){
   if(busy)return;
   busy=true;
@@ -506,6 +561,7 @@ async function refresh(){
     const updated=await api('/api/jobs');
     if(login.hidden===false)return;
     current=updated;signedIn=true;
+    refreshStorage();
     dashboard.hidden=!settingsDialog.hidden;newButton.hidden=!settingsDialog.hidden;
     signOut.hidden=!accessRequired;refreshButton.hidden=false;settingsOpen.hidden=false;
     connectionStatus('online','Server connected');
@@ -538,7 +594,7 @@ document.addEventListener('keydown',event=>{
 });
 const systemTheme=matchMedia('(prefers-color-scheme:dark)');
 const theme=$('theme'),themeKey='download-theme';
-theme.value=['light','dark','system'].includes(localStorage.getItem(themeKey))?localStorage.getItem(themeKey):'light';
+theme.value=['light','dark','system'].includes(localStorage.getItem(themeKey))?localStorage.getItem(themeKey):'dark';
 function applyTheme(){
   document.documentElement.dataset.theme=theme.value==='system'?(systemTheme.matches?'dark':'light'):theme.value;
 }

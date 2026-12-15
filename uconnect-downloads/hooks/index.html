@@ -11,7 +11,8 @@
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><img src="/icon.png" alt=""><h1>UConnect <span>Download</span></h1></div>
+  <div class="brand"><svg class="umbrel-mark" aria-hidden="true" viewBox="0 0 56 34" fill="none"><path d="M4 28C6 13 16 5 28 5s22 8 24 23c-7-4-10-4-16 0-5-5-11-5-16 0-6-4-9-4-16 0Z" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><img src="/icon.png" alt=""><div class="brand-copy"><h1>UConnect <span>Download</span></h1><small data-i18n>Download and transfer manager</small></div></div>
+  <div id="header-search" class="header-search"></div>
   <div class="header-actions">
     <span id="connection"><i></i><span id="connection-text" data-i18n>Connecting…</span></span>
     <button id="refresh" class="icon-button secondary" type="button" aria-label="Refresh" data-i18n-label data-icon="sync" hidden></button>
@@ -32,12 +33,15 @@
 <main id="dashboard" class="layout" data-pane="list" hidden>
   <nav class="sidebar" aria-label="UConnect Download">
     <h2 data-i18n>Transfers</h2>
-    <button type="button" data-filter="all" aria-pressed="true" data-icon="queue"><span data-i18n>Queue</span><small aria-hidden="true"></small></button>
+    <button type="button" data-filter="all" aria-pressed="true" data-icon="queue"><span data-i18n>Home</span><small aria-hidden="true"></small></button>
     <button type="button" data-filter="active" aria-pressed="false" data-icon="down"><span data-i18n>Active</span><small aria-hidden="true"></small></button>
+    <button type="button" data-filter="queued" aria-pressed="false" data-icon="queue"><span data-i18n>Queued</span><small aria-hidden="true"></small></button>
+    <button type="button" data-filter="torrent" aria-pressed="false" data-icon="down"><span data-i18n>Torrent</span><small aria-hidden="true"></small></button>
     <button type="button" data-filter="paused" aria-pressed="false" data-icon="pause"><span data-i18n>Paused</span><small aria-hidden="true"></small></button>
     <button type="button" data-filter="waiting" aria-pressed="false" data-icon="warning"><span data-i18n>Action required</span><small aria-hidden="true"></small></button>
     <button type="button" data-filter="done" aria-pressed="false" data-icon="check"><span data-i18n>Completed</span><small aria-hidden="true"></small></button>
     <button type="button" data-filter="failed" aria-pressed="false" data-icon="warning"><span data-i18n>Errors</span><small aria-hidden="true"></small></button>
+    <button id="sidebar-settings" type="button" class="settings-shortcut" data-icon="settings"><span data-i18n>Settings</span></button>
     <div class="rates">
       <div><span data-i18n>Download rate</span><strong id="dl">0 B/s</strong></div>
       <div><span data-i18n>Upload rate</span><strong id="ul">0 B/s</strong></div>
@@ -51,6 +55,7 @@
         <input id="queue-search" type="search" aria-label="Search downloads" placeholder="Search downloads" data-i18n-label data-i18n-placeholder>
       </label>
     </div>
+    <div id="transfer-summary" class="transfer-summary"></div>
     <div id="jobs"></div>
   </section>
   <section id="detail" class="detail" aria-label="Download details" data-i18n-label>

@@ -4,6 +4,7 @@ const content = id("content"), heading = id("heading"), modal = id("modal"), sea
 const state = {config:null, view:"home", items:[], next:null, sort:"title", filter:""};
 let version=0, noticeTimer, queryTimer, shown="";
 let density="medium", timeline="day";
+let layoutMode=localStorage.getItem("uconnect-media-layout")==="list"?"list":"grid";
 const tr = key => (state.config?.language==="it"?it[key]:null) || en[key] || key;
 const photos = () => state.config.app==="photos";
 const category = () => state.config.categories.find(item=>item.id===(photos()?state.view.slice(7):state.view));
@@ -14,6 +15,7 @@ const shapes = {
  photo:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8" cy="9" r="1.5"/><path d="m3 17 5-5 4 4 3-3 6 6"/>',
  film:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4m-4 6h4m10-6h4m-4 6h4"/>',
  folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
+ list:'<path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1"/>',
  grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
  star:'<path d="m12 3 2.8 5.7 6.3.9-4.5 4.4 1 6.2-5.6-2.9-5.6 2.9 1-6.2-4.5-4.4 6.3-.9Z"/>',
  settings:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2 2m8.8 8.8 2 2m0-12.8-2 2m-8.8 8.8-2 2"/>',
@@ -81,6 +83,7 @@ function chrome() {
  document.documentElement.dataset.theme=state.config.theme==="auto"
   ? (matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light") : state.config.theme;
  id("brand-name").textContent=tr(photos()?"Photos":"Video");
+ id("brand-subtitle").textContent=tr(photos()?"Your personal photo gallery":"Movies, TV shows and personal videos");
  document.title="UConnect "+id("brand-name").textContent;
  search.placeholder=tr("Search library");search.setAttribute("aria-label",search.placeholder);
  id("actions").replaceChildren(
@@ -100,6 +103,8 @@ function chrome() {
    nav.push(el("p",{class:"nav-title"},tr("Categories")));
    nav.push(...state.config.categories.map(item=>navEntry(item.name,item.id,"folder",false)));
  }
+ const settingsEntry=navEntry("Settings","settings","settings");settingsEntry.classList.add("settings-shortcut");
+ nav.push(settingsEntry);
  id("nav").replaceChildren(...nav);
  const tools=[];
  if(state.view.startsWith("album/")||state.view.startsWith("collection/")) tools.push(btn("Albums",()=>go("albums"),"left"));
@@ -123,6 +128,15 @@ function chrome() {
    order.addEventListener("change",()=>{state.sort=order.value;go(state.view,true);});
    tools.push(order);
  }
+ if(!["settings","albums"].includes(state.view)){
+   const viewControls=el("div",{class:"view-switch"});
+   for(const [mode,label] of [["grid","Grid view"],["list","List view"]]){
+     const control=btn(label,()=>{layoutMode=mode;localStorage.setItem("uconnect-media-layout",mode);chrome();},mode);
+     control.setAttribute("aria-pressed",String(layoutMode===mode));viewControls.append(control);
+   }
+   tools.push(viewControls);
+ }
+ content.dataset.layout=layoutMode;
  heading.replaceChildren(el("h1",{},title()),el("div",{class:"toolbar"},tools));
 }
 function empty(key,action) {
@@ -133,8 +147,8 @@ function image(source, lazy=true, alt="") {
    if(event.target.dataset.keep!=="true") event.target.remove();
  }});
 }
-function art(item,isPhoto=photos()) {
- const clip=clips(item),source=clip?null:isPhoto?"/thumb/"+item.id:item.poster||"/art/"+item.id;
+function art(item,isPhoto=photos(),wide=false) {
+ const clip=clips(item),source=clip?null:isPhoto?"/thumb/"+item.id:(wide&&item.backdrop)||item.poster||"/art/"+item.id;
  const face=el("div",{class:"art"},icon(clip?"play":isPhoto?"photo":"film"),source?image(source):null);
  if(item.favorite) face.append(el("span",{class:"flag","aria-label":tr("Favorites")},"★"));
  if(!isPhoto&&item.duration>0&&item.position>0) face.append(el("progress",{
@@ -142,12 +156,13 @@ function art(item,isPhoto=photos()) {
  }));
  return face;
 }
-function card(item) {
- const title=item.episodeTitle||item.title, note=[item.episode,item.year].filter(Boolean).join(" · ");
+function card(item,wide=false) {
+ const title=item.episodeTitle||item.title, remaining=wide===true&&item.duration>item.position?Math.ceil((item.duration-item.position)/60)+" min "+tr("remaining"):null;
+ const note=[item.episode,item.year,remaining].filter(Boolean).join(" · ");
  return el("button",{class:"tile",type:"button",title,"aria-label":title,onclick:()=>photos()&&!clips(item)?photoViewer(item):videoDetails(item)},
-   art(item),el("span",{class:"label"},title,note?el("small",{},note):null));
+   art(item,photos(),wide===true),el("span",{class:"label"},title,note?el("small",{},note):null));
 }
-const grid = items => el("div",{class:photos()?"grid":"grid video"},items.map(card));
+const grid = items => el("div",{class:photos()?"grid photo-grid":"grid video"},items.map(card));
 const day = time => new Intl.DateTimeFormat(state.config.language,{dateStyle:"full"}).format(new Date(time*1000));
 function timeGroup(time) {
  const options=timeline==="day"?{dateStyle:"full"}:timeline==="month"?{year:"numeric",month:"long"}:{year:"numeric"};
@@ -173,6 +188,29 @@ function categoryCard(item,example) {
  return el("button",{type:"button",class:"tile",onclick:()=>go(item.id)},
     el("div",{class:"art"},icon("film"),src?image(src):null),el("span",{class:"label"},item.name));
 }
+function featuredVideo(item) {
+ const facts=[item.year,item.runtime?item.runtime+" min":null,...(item.genres||[]).slice(0,3)].filter(Boolean);
+ const src=item.backdrop||item.poster||"/art/"+item.id;
+ return el("section",{class:"hero"},image(src,false),el("div",{class:"hero-copy"},
+   el("span",{class:"hero-kicker"},tr("Featured")),
+   el("h2",{},item.episodeTitle||item.title),
+   facts.length?el("p",{},facts.join(" · ")):null,
+   item.overview?el("p",{},item.overview):null,
+   el("div",{class:"actions"},btn("Play",()=>play(item),"play","primary"),btn("Details",()=>videoDetails(item)))));
+}
+function photoMemories(items) {
+ const groups=new Map();
+ for(const item of items.filter(item=>!clips(item))){
+   const date=new Date((item.taken||item.mtime)*1000);
+   const key=new Intl.DateTimeFormat(state.config.language,{month:"long",year:"numeric"}).format(date);
+   if(!groups.has(key))groups.set(key,item);
+ }
+ const entries=[...groups].slice(0,4);
+ if(!entries.length)return null;
+ return group(tr("Memories"),el("div",{class:"memory-grid"},entries.map(([label,item])=>
+   el("button",{type:"button",class:"memory-tile",onclick:()=>photoViewer(item),title:label},
+      image("/thumb/"+item.id,true),el("strong",{},label),el("small",{},tr("Open photo"))))));
+}
 async function libraryHome(request) {
  const categories=state.config.categories;
  if(!categories.length) {
@@ -182,8 +220,10 @@ async function libraryHome(request) {
  const [watch,recent]=await Promise.all([api("/api/items?view=continue"),api("/api/items?sort=recent")]);
  if(request!==version) return;
  const cover=el("div",{class:"grid cover-grid"},categories.map(item=>categoryCard(item,recent.items.find(entry=>entry.category===item.id))));
- const sections=[group(tr("Categories"),cover)];
- if(watch.items.length) sections.push(group(tr("Continue watching"),grid(watch.items.slice(0,8))));
+ const featured=recent.items.find(item=>item.backdrop)||recent.items.find(item=>item.poster)||recent.items[0];
+ const sections=featured?[featuredVideo(featured)]:[];
+ if(watch.items.length) sections.push(group(tr("Continue watching"),el("div",{class:"grid video watch-grid"},watch.items.slice(0,8).map(item=>card(item,true)))));
+ sections.push(group(tr("Categories"),cover));
  if(recent.items.length) sections.push(group(tr("Recently modified"),grid(recent.items.slice(0,12))));
  content.replaceChildren(...sections);
 }
@@ -211,6 +251,10 @@ async function refresh(append=false) {
  }
  content.dataset.density=density;
  const nodes=photos()?photoGroups(state.items):[grid(state.items)];
+ if(photos()&&state.view==="home"&&!state.filter){
+   const memories=photoMemories(state.items);
+   if(memories)nodes.unshift(memories,el("h2",{class:"all-photos-title"},tr("All photos")));
+ }
  if(photos()&&state.view==="trash")nodes.unshift(el("p",{class:"hint"},tr("Trash hides items from the library and preserves the original files.")));
  content.replaceChildren(...nodes);
  if(state.next!==null) content.append(btn("Load more",()=>refresh(true).catch(reportError),null,"more"));

@@ -2,6 +2,12 @@
 
 Questo repository è lo **store comunitario Umbrel** di UConnect. Contiene UConnect Download, UConnect Note, UConnect Foto e UConnect Video. Ogni app ha un pannello web e si integra in UConnect per Android.
 
+## Nuova interfaccia web UConnect
+
+Le quattro app usano lo stesso stile ispirato a Umbrel: superfici viola, pannelli arrotondati, icone coerenti, tema scuro predefinito per le nuove installazioni e adattamento a desktop, tablet e telefono. Le preferenze di tema esistenti vengono rispettate; chi ha già impostato il tema chiaro può selezionare Scuro nelle Impostazioni.
+
+Download mostra contatori, spazio del disco della destinazione e velocità reali, con azioni rapide nella coda. Se lo spazio non è disponibile, la quarta scheda mostra la velocità di download. Note presenta taccuini e schede, con scelta tra griglia ed elenco. Foto presenta anteprime raggruppate per mese a partire dalla pagina della libreria attualmente caricata. Video mostra un titolo in evidenza ricavato dal catalogo, categorie e ripresa della riproduzione. Non sono presenti contenuti dimostrativi nelle app installate.
+
 ## UConnect Foto
 
 Installa **UConnect Foto** dallo store **UConnect**. Il pannello usa la porta 8767 e l’accesso di Umbrel. Da **Accesso cartelle** puoi scegliere la cartella scrivibile **Photos folder**, usata dai caricamenti e dalla sincronizzazione. Se non la configuri, l’app usa la propria cartella foto. Le origini esterna e di rete sono facoltative e in sola lettura.

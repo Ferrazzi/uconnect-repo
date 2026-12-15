@@ -164,7 +164,7 @@ class Catalog:
             settings = dict(db.execute("SELECT key,value FROM options"))
             categories = [dict(row) for row in db.execute("SELECT * FROM categories ORDER BY name COLLATE NOCASE")]
         return {"app": self.kind, "workspace": settings["workspace"], "language": settings.get("language", "en"),
-                "theme": settings.get("theme", "auto"), "tmdb": bool(settings.get("tmdb")),
+                "theme": settings.get("theme", "dark"), "tmdb": bool(settings.get("tmdb")),
                 "categories": categories, "slots": list(self.roots)}
 
     def configure(self, body):
