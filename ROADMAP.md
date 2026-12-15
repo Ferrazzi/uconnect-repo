@@ -8,7 +8,7 @@ Last updated: 2026-12-15
 | UConnect Download | 0.4.5 |
 | UConnect Note | 0.3.3 |
 | UConnect Foto | 0.1.4 |
-| UConnect Video | 0.1.4 |
+| UConnect Video | 0.2.0 |
 
 ---
 
@@ -64,29 +64,32 @@ Last updated: 2026-12-15
 - ⚪ No "on this day" memories
 - ⚪ No duplicate detection UI
 
-### Video Server 0.1.4
+### Video Server 0.2.0
 - 🟢 Catalog with categories (movies, TV, personal)
-- 🟢 TMDB integration (search, match, batch)
+- 🟢 TMDB integration (search, match, batch) — also for series
 - 🟢 NFO parsing
-- 🟢 Episode detection (S01E01)
+- 🟢 Episode detection (S01E01) with auto-grouping into series
+- 🟢 Series/season/episode DB hierarchy (`series` table + `series_id`/`season_num`/`episode_num` on items)
+- 🟢 Auto-grouping: episodes extracted from filenames, grouped by series title
+- 🟢 Series browsing: list all series, series detail with seasons, season episodes
+- 🟢 Genre and year filters via `/api/genres` and `/api/years`
+- 🟢 Recently added section via `/api/recent`
+- 🟢 Watched/unwatched state (computed from position >= 90% of duration)
+- 🟢 Next episode logic via `/api/items/<id>/next`
+- 🟢 TMDB series metadata (match whole series, poster/backdrop/overview/genres)
 - 🟢 Playback position/duration tracking
 - 🟢 Favorites and search
 - 🟢 Local poster/art discovery
 - 🟢 Direct file streaming (Range requests)
-- 🟢 Responsive Umbrel-inspired UI
+- 🟢 Responsive Umbrel-inspired UI with series navigation
 - 🟢 i18n (English + Italian)
-- 🟢 Duplicate CSS `:root` declarations removed
-- 🟢 2 new tests (multiple categories, favorites/continue watching)
-- 🔴 No series/season/episode DB hierarchy — episodes are flat items
+- 🟢 7 new tests (series grouping, next episode, watched state, recently added, genres/years)
 - ⚪ No FFmpeg/FFprobe integration
 - ⚪ No transcoding or HLS streaming
 - ⚪ No video thumbnails
 - ⚪ No subtitle support
 - ⚪ No track selection
-- ⚪ No watched/unwatched state (only position)
 - ⚪ No collections
-- ⚪ No next-episode / auto-play next
-- ⚪ No homepage with continue watching + next episode logic
 
 ---
 
@@ -100,7 +103,7 @@ Last updated: 2026-12-15
 - 🟢 Cinema detail page (poster, cast, metadata)
 - 🟢 Drawer with 4 groups
 - 🟢 15+ regression tests
-- 🔴 Rehashes ALL files every sync run (no incremental index)
+- 🟢 Incremental hash caching (fixed in Phase A)
 - 🟡 VideoView instead of ExoPlayer/Media3
 - ⚪ No gallery timeline in Photos
 - ⚪ No albums, trash, EXIF, GPS map, slideshow
@@ -113,31 +116,31 @@ Last updated: 2026-12-15
 ---
 
 ## Phase C — Foto Sync Optimization
-- ⚪ Incremental SHA256 indexing (skip unchanged files by mtime+size)
-- ⚪ Bake Pillow + pillow-heif into Docker image
+- 🟢 Incremental SHA256 indexing (skip unchanged files by mtime+size) — done in Phase A
+- 🟢 Persistent Pillow + pillow-heif runtime cache — done in Phase A
+- 🟢 HEIC/HEIF full support — done in Phase A
+- 🟢 Android incremental sync with hash cache — done in Phase A
 - ⚪ FFmpeg video thumbnail generation
-- ⚪ HEIC/HEIF full support
 - ⚪ Sync progress on web UI
 - ⚪ Sync log
 - ⚪ Conflict resolution
 - ⚪ Configurable cache limit
-- ⚪ Android incremental sync (avoid full rehash)
 
 ---
 
-## Phase D — Video 0.2.0 (Catalog)
-- ⚪ Series/season/episode DB hierarchy
-- ⚪ Multiple typed libraries
-- ⚪ Season screens and episode lists
-- ⚪ Series grouping and ordering
-- ⚪ TMDB for seasons and episodes
+## Phase D — Video 0.2.0 (Catalog) — DONE
+- 🟢 Series/season/episode DB hierarchy
+- 🟢 Season screens and episode lists
+- 🟢 Series auto-grouping from filenames
+- 🟢 TMDB for series (whole-series metadata)
+- 🟢 Genre and year filters
+- 🟢 Watched/unwatched state
+- 🟢 Continue watching with next episode
+- 🟢 Recently added section
+- 🟢 Homepage with series, continue watching and recently added
 - ⚪ Cast and crew pages
-- ⚪ Genre and year filters
-- ⚪ Watched/unwatched state
-- ⚪ Continue watching with next episode
-- ⚪ Recently added section
 - ⚪ Collections
-- ⚪ Homepage redesign
+- ⚪ Multiple typed libraries
 
 ---
 
@@ -177,4 +180,4 @@ Last updated: 2026-12-15
 
 ---
 
-## Progress: ~35% of Phase A–D complete
+## Progress: Phase A done, Phase C mostly done, Phase D done

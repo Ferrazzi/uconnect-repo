@@ -95,6 +95,26 @@ def video_title(path):
     return title or path.stem, int(year.group()) if year else None
 
 
+def series_title_from_path(path):
+    """Extract a series title from an episode file path.
+
+    Tries the parent folder name first (common convention), then falls back
+    to the filename portion before S##E##.
+    """
+    episode = EPISODE.search(path.stem)
+    if not episode:
+        return None, None, None
+    season, ep = int(episode[1]), int(episode[2])
+    name = re.sub(r"[._]+", " ", path.stem)
+    prefix = name[:episode.start()].strip(" -([")
+    if not prefix:
+        prefix = re.sub(r"[._]+", " ", path.parent.name).strip()
+    year = re.search(r"\b(?:19|20)\d{2}\b", prefix)
+    if year:
+        prefix = prefix[:year.start()].strip(" -([")
+    return prefix or path.parent.name, season, ep
+
+
 def nfo_details(path):
     for candidate in (path.with_suffix(".nfo"), path.parent / "movie.nfo"):
         if candidate.is_symlink() or not candidate.is_file() or candidate.stat().st_size > 256_000:
@@ -152,7 +172,19 @@ class Catalog:
                 CREATE TABLE IF NOT EXISTS album_items (
                     album TEXT NOT NULL, item TEXT NOT NULL, PRIMARY KEY(album,item)
                 );
+                CREATE TABLE IF NOT EXISTS series (
+                    id TEXT PRIMARY KEY, category TEXT NOT NULL, title TEXT NOT NULL,
+                    folder TEXT NOT NULL DEFAULT '', year TEXT,
+                    scraped TEXT NOT NULL DEFAULT '{}'
+                );
+                CREATE INDEX IF NOT EXISTS series_category ON series(category, title COLLATE NOCASE);
             """)
+            for col in ("series_id", "season_num", "episode_num"):
+                try:
+                    db.execute("ALTER TABLE items ADD COLUMN %s %s" % (col, "TEXT" if col == "series_id" else "INTEGER"))
+                except sqlite3.OperationalError:
+                    pass
+            db.execute("CREATE INDEX IF NOT EXISTS items_series ON items(series_id, season_num, episode_num)")
             db.execute("INSERT OR IGNORE INTO options VALUES('workspace', ?)", (uuid.uuid4().hex,))
             if kind == "photos":
                 for slot in self.roots:
@@ -232,6 +264,7 @@ class Catalog:
         with self.scan_lock, self.database() as db:
             db.execute("DELETE FROM categories WHERE id=?", (key,))
             db.execute("DELETE FROM items WHERE category=?", (key,))
+            db.execute("DELETE FROM series WHERE category=?", (key,))
         return self.config()
 
     def details(self, path, stat):
@@ -331,16 +364,53 @@ class Catalog:
                         db.executemany("DELETE FROM items WHERE id=?", ((item_id,) for item_id in old.keys() - found))
                 if errors:
                     unavailable.append(key)
+            if self.kind == "video":
+                self._group_series()
             self.last_unavailable = list(unavailable)
             self.last_scan = time.monotonic()
         return unavailable
+
+    def _group_series(self):
+        with self.database() as db:
+            categories = {row["id"]: row for row in db.execute("SELECT * FROM categories WHERE kind='tv'")}
+            if not categories:
+                return
+            rows = db.execute("SELECT id, category, path FROM items WHERE category IN (%s)"
+                              % ",".join("?" for _ in categories), tuple(categories)).fetchall()
+        series_map = {}
+        item_updates = []
+        for row in rows:
+            path = pathlib.PurePosixPath(row["path"])
+            title, season, ep = series_title_from_path(path)
+            if title is None:
+                continue
+            normalized = self.normal_title(title)
+            series_key = hashlib.sha256((row["category"] + "\0series\0" + normalized).encode()).hexdigest()
+            if series_key not in series_map:
+                year_match = re.search(r"\b(?:19|20)\d{2}\b", row["path"])
+                series_map[series_key] = (series_key, row["category"], title, path.parts[0] if len(path.parts) > 1 else "", str(year_match.group()) if year_match else None)
+            item_updates.append((series_key, season, ep, row["id"]))
+        with self.database() as db:
+            for s in series_map.values():
+                db.execute("INSERT OR IGNORE INTO series(id,category,title,folder,year) VALUES(?,?,?,?,?)", s)
+            db.executemany("UPDATE items SET series_id=?, season_num=?, episode_num=? WHERE id=?", item_updates)
+            db.execute("DELETE FROM series WHERE id NOT IN (SELECT DISTINCT series_id FROM items WHERE series_id IS NOT NULL)")
 
     @staticmethod
     def public(row):
         details = json.loads(row["details"])
         details.update({key: value for key, value in json.loads(row["scraped"]).items() if value})
-        return {**details, **{key: row[key] for key in ("id", "category", "path", "size", "sha", "position", "duration")},
-                "favorite": bool(row["favorite"]), "trashed": bool(row["trashed"]), "mtime": row["mtime"] // 1_000_000_000}
+        result = {**details, **{key: row[key] for key in ("id", "category", "path", "size", "sha", "position", "duration")},
+                  "favorite": bool(row["favorite"]), "trashed": bool(row["trashed"]), "mtime": row["mtime"] // 1_000_000_000}
+        if row["series_id"]:
+            result["seriesId"] = row["series_id"]
+            if row["season_num"] is not None:
+                result["seasonNum"] = row["season_num"]
+            if row["episode_num"] is not None:
+                result["episodeNum"] = row["episode_num"]
+        watched = row["position"] >= 5 and row["duration"] > 0 and row["position"] >= row["duration"] * 0.9
+        result["watched"] = watched
+        return result
 
     def list(self, query, sync=False):
         unavailable = self.scan()
@@ -477,6 +547,179 @@ class Catalog:
                     raise Error(400, "invalid_position")
                 db.execute("UPDATE items SET position=?,duration=? WHERE id=?", (position, duration, key))
         return self.public(self.item(key))
+
+    def list_series(self, query):
+        if self.kind != "video":
+            raise Error(404, "not_found")
+        self.scan()
+        category = query.get("category", "")
+        genre = query.get("genre", "")
+        year = query.get("year", "")
+        search = query.get("search", "")
+        conditions, args = [], []
+        if category:
+            conditions.append("s.category=?")
+            args.append(category)
+        with self.database() as db:
+            where = " WHERE " + " AND ".join(conditions) if conditions else ""
+            rows = db.execute(f"""
+                SELECT s.*, COUNT(i.id) as episode_count,
+                       MAX(i.mtime) as latest_mtime,
+                       SUM(CASE WHEN i.position>=5 AND i.duration>0 AND i.position>=i.duration*0.9 THEN 1 ELSE 0 END) as watched_count
+                FROM series s LEFT JOIN items i ON i.series_id=s.id AND i.trashed=0
+                {where} GROUP BY s.id ORDER BY s.title COLLATE NOCASE
+            """, args).fetchall()
+        result = []
+        for row in rows:
+            scraped = json.loads(row["scraped"])
+            entry = {"id": row["id"], "category": row["category"], "title": row["title"],
+                     "folder": row["folder"], "year": row["year"],
+                     "episodeCount": row["episode_count"], "watchedCount": row["watched_count"],
+                     "latestMtime": row["latest_mtime"] // 1_000_000_000 if row["latest_mtime"] else 0}
+            entry.update({k: v for k, v in scraped.items() if v})
+            if genre and genre.lower() not in [g.lower() for g in entry.get("genres", [])]:
+                continue
+            if year and str(entry.get("year", "")) != year:
+                continue
+            if search and search.lower() not in entry["title"].lower():
+                continue
+            result.append(entry)
+        return result
+
+    def get_series(self, series_id):
+        if self.kind != "video":
+            raise Error(404, "not_found")
+        with self.database() as db:
+            row = db.execute("SELECT * FROM series WHERE id=?", (series_id,)).fetchone()
+            if row is None:
+                raise Error(404, "not_found")
+            episodes = db.execute("""SELECT * FROM items WHERE series_id=? AND trashed=0
+                                     ORDER BY season_num, episode_num, path COLLATE NOCASE""",
+                                  (series_id,)).fetchall()
+        scraped = json.loads(row["scraped"])
+        seasons = {}
+        for ep in episodes:
+            sn = ep["season_num"] or 0
+            season = seasons.setdefault(sn, {"season": sn, "episodes": [], "watchedCount": 0})
+            pub = self.public(ep)
+            season["episodes"].append(pub)
+            if pub["watched"]:
+                season["watchedCount"] += 1
+        info = {"id": row["id"], "category": row["category"], "title": row["title"],
+                "folder": row["folder"], "year": row["year"],
+                "episodeCount": len(episodes),
+                "watchedCount": sum(s["watchedCount"] for s in seasons.values()),
+                "seasons": sorted(seasons.values(), key=lambda s: s["season"])}
+        info.update({k: v for k, v in scraped.items() if v})
+        return info
+
+    def series_episodes(self, series_id, season_num):
+        if self.kind != "video":
+            raise Error(404, "not_found")
+        with self.database() as db:
+            row = db.execute("SELECT * FROM series WHERE id=?", (series_id,)).fetchone()
+            if row is None:
+                raise Error(404, "not_found")
+            episodes = db.execute("""SELECT * FROM items WHERE series_id=? AND season_num=? AND trashed=0
+                                     ORDER BY episode_num, path COLLATE NOCASE""",
+                                  (series_id, season_num)).fetchall()
+        return [self.public(ep) for ep in episodes]
+
+    def next_episode(self, item_id):
+        if self.kind != "video":
+            raise Error(404, "not_found")
+        row = self.item(item_id)
+        if not row["series_id"] or row["season_num"] is None:
+            return None
+        with self.database() as db:
+            candidates = db.execute("""SELECT * FROM items WHERE series_id=? AND trashed=0
+                AND (season_num>? OR (season_num=? AND episode_num>?))
+                ORDER BY season_num, episode_num LIMIT 1""",
+                (row["series_id"], row["season_num"], row["season_num"], row["episode_num"] or 0)).fetchone()
+        return self.public(candidates) if candidates else None
+
+    def recently_added(self, limit=24):
+        if self.kind != "video":
+            raise Error(404, "not_found")
+        self.scan()
+        with self.database() as db:
+            rows = db.execute("SELECT * FROM items WHERE trashed=0 ORDER BY mtime DESC LIMIT ?", (limit,)).fetchall()
+        return [self.public(row) for row in rows]
+
+    def scrape_series(self, series_id, tmdb_id):
+        if self.kind != "video" or type(tmdb_id) is not int or not 0 < tmdb_id < 2**31:
+            raise Error(400, "invalid_metadata")
+        with self.database() as db:
+            row = db.execute("SELECT * FROM series WHERE id=?", (series_id,)).fetchone()
+        if row is None:
+            raise Error(404, "not_found")
+        data = self.tmdb(f"tv/{tmdb_id}", language=self.language(), append_to_response="credits")
+        credits = data.get("credits", {})
+        info = {
+            "tmdbId": tmdb_id, "title": data.get("name"),
+            "year": (data.get("first_air_date") or "")[:4],
+            "overview": data.get("overview"),
+            "rating": data.get("vote_average"),
+            "genres": [genre["name"] for genre in data.get("genres", [])],
+            "poster": artwork(data.get("poster_path"), "w500"),
+            "backdrop": artwork(data.get("backdrop_path"), "w1280"),
+            "seasonCount": data.get("number_of_seasons"),
+            "totalEpisodes": data.get("number_of_episodes"),
+            "status": data.get("status"),
+            "cast": [{"name": m["name"], "role": m.get("character", ""),
+                      "picture": artwork(m.get("profile_path"), "w185")} for m in credits.get("cast", [])[:18]],
+        }
+        with self.database() as db:
+            db.execute("UPDATE series SET scraped=?, title=COALESCE(?,title), year=COALESCE(?,year) WHERE id=?",
+                       (json.dumps(info), info.get("title"), info.get("year"), series_id))
+        return self.get_series(series_id)
+
+    def series_candidates(self, series_id, title="", year=""):
+        if self.kind != "video":
+            raise Error(404, "not_found")
+        with self.database() as db:
+            row = db.execute("SELECT * FROM series WHERE id=?", (series_id,)).fetchone()
+        if row is None:
+            raise Error(404, "not_found")
+        title = (title or row["title"])[:160]
+        year = year or row["year"]
+        params = {"query": title, "include_adult": "false", "language": self.language()}
+        if str(year).isdigit():
+            params["first_air_date_year"] = year
+        data = self.tmdb("search/tv", **params)
+        return [{"id": result["id"], "title": result.get("name"),
+                 "year": (result.get("first_air_date") or "")[:4],
+                 "poster": artwork(result.get("poster_path"), "w342")}
+                for result in data.get("results", [])[:12]]
+
+    def video_genres(self):
+        if self.kind != "video":
+            raise Error(404, "not_found")
+        genres = set()
+        with self.database() as db:
+            for row in db.execute("SELECT details, scraped FROM items WHERE trashed=0"):
+                for source in (row["scraped"], row["details"]):
+                    for genre in json.loads(source).get("genres", []):
+                        genres.add(genre)
+            for row in db.execute("SELECT scraped FROM series WHERE scraped<>'{}'"):
+                for genre in json.loads(row["scraped"]).get("genres", []):
+                    genres.add(genre)
+        return sorted(genres, key=str.casefold)
+
+    def video_years(self):
+        if self.kind != "video":
+            raise Error(404, "not_found")
+        years = set()
+        with self.database() as db:
+            for row in db.execute("SELECT details, scraped FROM items WHERE trashed=0"):
+                details = json.loads(row["details"])
+                scraped = json.loads(row["scraped"])
+                y = scraped.get("year") or details.get("year")
+                if y and str(y).isdigit():
+                    years.add(str(y))
+            for row in db.execute("SELECT year FROM series WHERE year IS NOT NULL AND year<>''"):
+                years.add(row["year"])
+        return sorted(years, reverse=True)
 
     def local_art(self, row):
         path = self.file(row)

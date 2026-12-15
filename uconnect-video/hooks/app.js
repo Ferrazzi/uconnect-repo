@@ -1,7 +1,7 @@
 "use strict";
 const id = key => document.getElementById(key);
 const content = id("content"), heading = id("heading"), modal = id("modal"), search = id("search");
-const state = {config:null, view:"home", items:[], next:null, sort:"title", filter:""};
+const state = {config:null, view:"home", items:[], next:null, sort:"title", filter:"", seriesTitle:""};
 let version=0, noticeTimer, queryTimer, shown="";
 let density="medium", timeline="day";
 let layoutMode=localStorage.getItem("uconnect-media-layout")==="list"?"list":"grid";
@@ -60,10 +60,11 @@ async function api(path,body) {
  return data;
 }
 const params = data => new URLSearchParams(Object.entries(data).filter(([,value])=>value!==""&&value!==null));
-const labels = {home:"Library",albums:"Albums",all:"All videos",favorites:"Favorites",continue:"Continue watching",settings:"Settings",photos:"Photos",clips:"Videos",trash:"Trash",screenshots:"Screenshots",panoramas:"Panoramas",sphere:"360° photos",live:"Live Photos"};
+const labels = {home:"Library",albums:"Albums",all:"All videos",favorites:"Favorites",continue:"Continue watching",series:"All series",settings:"Settings",photos:"Photos",clips:"Videos",trash:"Trash",screenshots:"Screenshots",panoramas:"Panoramas",sphere:"360° photos",live:"Live Photos"};
 function title() {
  if(state.view.startsWith("album/")) return state.view.slice(6);
  if(state.view.startsWith("collection/")) return virtualAlbums.get(state.view.slice(11)) || tr("Albums");
+ if(state.view.startsWith("series/")) return state.seriesTitle || tr("Series");
  if(photos()&&state.view==="home") return tr("Timeline");
  const source=category();
  return source ? (photos()?tr(origins[source.id]):source.name) : tr(labels[state.view]);
@@ -91,7 +92,7 @@ function chrome() {
    btn("Scan files",scan,"scan"), btn("Settings",()=>go("settings"),"settings"));
  const nav=[navEntry(photos()?"Timeline":"Library","home",photos()?"photo":"grid")];
  if(photos()) nav.push(navEntry("Albums","albums","folder"),navEntry("Photos","photos","photo"),navEntry("Videos","clips","film"));
- else nav.push(navEntry("All videos","all","film"),navEntry("Continue watching","continue","play"));
+ else nav.push(navEntry("All videos","all","film"),navEntry("Series","series","folder"),navEntry("Continue watching","continue","play"));
  nav.push(navEntry("Favorites","favorites","star"));
  if(photos()) {
    nav.push(navEntry("Trash","trash","folder"),el("p",{class:"nav-title"},tr("Origins")));
@@ -217,15 +218,72 @@ async function libraryHome(request) {
    content.replaceChildren(empty("Add a category and select a folder containing videos.",btn("Add category",()=>categoryForm(),"plus","primary")));
    return;
  }
- const [watch,recent]=await Promise.all([api("/api/items?view=continue"),api("/api/items?sort=recent")]);
+ const [watch,recent,allSeries]=await Promise.all([api("/api/items?view=continue"),api("/api/items?sort=recent"),api("/api/series").catch(()=>({series:[]}))]);
  if(request!==version) return;
  const cover=el("div",{class:"grid cover-grid"},categories.map(item=>categoryCard(item,recent.items.find(entry=>entry.category===item.id))));
  const featured=recent.items.find(item=>item.backdrop)||recent.items.find(item=>item.poster)||recent.items[0];
  const sections=featured?[featuredVideo(featured)]:[];
  if(watch.items.length) sections.push(group(tr("Continue watching"),el("div",{class:"grid video watch-grid"},watch.items.slice(0,8).map(item=>card(item,true)))));
+ if(allSeries.series.length) sections.push(group(tr("Series"),el("div",{class:"grid video"},allSeries.series.slice(0,6).map(seriesCard))));
  sections.push(group(tr("Categories"),cover));
  if(recent.items.length) sections.push(group(tr("Recently modified"),grid(recent.items.slice(0,12))));
  content.replaceChildren(...sections);
+}
+function seriesCard(show) {
+ const src=show.poster||show.backdrop;
+ const note=[show.year,show.episodeCount+" "+tr("episodes"),show.watchedCount?show.watchedCount+" "+tr("watched"):null].filter(Boolean).join(" · ");
+ return el("button",{class:"tile",type:"button",title:show.title,"aria-label":show.title,onclick:()=>go("series/"+show.id)},
+   el("div",{class:"art"},icon("film"),src?image(src):null),el("span",{class:"label"},show.title,note?el("small",{},note):null));
+}
+async function seriesHome(request) {
+ const data=await api("/api/series");
+ if(request!==version) return;
+ if(!data.series.length) {content.replaceChildren(empty("No series found."));return;}
+ content.replaceChildren(el("div",{class:"grid video"},data.series.map(seriesCard)));
+}
+async function seriesDetail(seriesId,request) {
+ const data=await api("/api/series/"+seriesId);
+ if(request!==version) return;
+ state.seriesTitle=data.title;chrome();
+ const src=data.backdrop||data.poster;
+ const facts=[data.year,...(data.genres||[]).slice(0,4)].filter(Boolean);
+ const header=el("div",{class:"series-header"},
+   src?el("img",{class:"series-backdrop",src,alt:""}):null,
+   el("div",{class:"series-info"},
+     el("h2",{},data.title),
+     facts.length?el("div",{class:"chips"},facts.map(f=>el("span",{class:"chip"},String(f)))):null,
+     data.overview?el("p",{},data.overview):null,
+     el("div",{class:"detail-actions"},
+       data.seasons.length&&data.seasons[0].episodes.length?btn("Play",()=>play(data.seasons[0].episodes[0]),"play","primary"):null,
+       btn("Match series",()=>matchSeriesForm(data),"scan"))));
+ const seasons=data.seasons.map(season=>{
+   const eps=season.episodes.map(ep=>{
+     const epLabel="S"+String(ep.seasonNum).padStart(2,"0")+"E"+String(ep.episodeNum).padStart(2,"0");
+     const epNote=[epLabel,ep.runtime?ep.runtime+" min":null].filter(Boolean).join(" · ");
+     return el("button",{class:"tile episode-tile",type:"button",onclick:()=>videoDetails(ep)},
+       art(ep,false),el("span",{class:"label"},ep.episodeTitle||ep.title,el("small",{},epNote)));
+   });
+   return group(tr("Season")+" "+season.season+" · "+season.episodes.length+" "+tr("episodes"),el("div",{class:"grid video episode-grid"},eps));
+ });
+ content.replaceChildren(header,...seasons);
+}
+function matchSeriesForm(show) {
+ const name=input(show.title,{required:"",maxlength:160}),year=input(show.year||"",{maxlength:4,inputmode:"numeric",pattern:"[0-9]{4}"});
+ const matches=el("div",{class:"matches","aria-live":"polite"});
+ const lookup=form([field("Title",name),field("Year",year)],async()=>{
+   const data=await api("/api/series/"+show.id+"/candidates?"+params({title:name.value,year:year.value}));
+   const choices=data.matches.map(candidate=>el("button",{type:"button",onclick:async event=>{
+     const control=event.currentTarget;control.disabled=true;
+     try {
+       await api("/api/series/"+show.id+"/metadata",{tmdbId:candidate.id});
+       report(tr("Series metadata updated."));go("series/"+show.id);
+     }catch(error){reportError(error);}finally{control.disabled=false;}
+   }},candidate.poster?el("img",{class:"match-img",src:candidate.poster,alt:""}):null,
+      candidate.title+(candidate.year?" · "+candidate.year:"")));
+   matches.replaceChildren(...(choices.length?choices:[el("p",{},tr("No matches found."))]));
+ },"Search TMDB",[btn("Back",()=>go("series/"+show.id),"left")]);
+ dialog(tr("Match series"),el("div",{class:"form-stack"},lookup,matches));
+ if(state.config.tmdb) lookup.requestSubmit();
 }
 async function refresh(append=false) {
  const request=++version;
@@ -239,6 +297,8 @@ async function refresh(append=false) {
    return;
  }
  if(!photos()&&state.view==="home"&&!state.filter) return libraryHome(request);
+ if(!photos()&&state.view==="series"&&!state.filter) return seriesHome(request);
+ if(!photos()&&state.view.startsWith("series/")) return seriesDetail(state.view.slice(7),request);
  const query=params({category:category()?.id||"",folder:state.view.startsWith("album/")?state.view.slice(6):"",
    album:state.view.startsWith("collection/")?state.view.slice(11):"",search:state.filter,view:state.view,offset:append?state.next:0,sort:state.sort});
  const result=await api("/api/items?"+query);

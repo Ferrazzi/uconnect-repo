@@ -286,6 +286,19 @@ dialog.viewer {padding:0;width:100vw;height:100dvh;max-width:none;max-height:non
   #content[data-layout=list] .grid:not(.cover-grid):not(.watch-grid) .tile {flex-direction:row;align-items:center;gap:12px;text-align:left;border:1px solid var(--line)}
   #content[data-layout=list] .grid:not(.cover-grid):not(.watch-grid) .tile .art {width:92px;aspect-ratio:4/3;flex:none;border-radius:10px}
   #content[data-layout=list] .grid:not(.cover-grid):not(.watch-grid) .tile .label {display:block;flex:1}
+  .series-header {position:relative;overflow:hidden;border:1px solid var(--line);border-radius:20px;padding:clamp(20px,4vw,44px);margin-bottom:24px;background:#272040;color:#fff;isolation:isolate;display:flex;align-items:end;min-height:200px}
+  .series-backdrop {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top;z-index:-2}
+  .series-header:before {content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,#100b21f0 0%,#100b21a0 50%,#100b2130 100%)}
+  .series-info {max-width:min(100%,620px);display:grid;gap:10px}
+  .series-info h2 {font-size:clamp(25px,3.8vw,42px);line-height:1.1;letter-spacing:-.04em}
+  .series-info p {display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .series-info .button,.series-info button:not(.primary) {background:#261c3999;color:white;border-color:#ffffff30}
+  .episode-grid {grid-template-columns:repeat(auto-fill,minmax(min(100%,140px),1fr))}
+  .episode-tile .art {aspect-ratio:2/3}
+  @media(max-width:780px) {
+    .series-header {min-height:160px;padding:16px}
+    .episode-grid {grid-template-columns:repeat(auto-fill,minmax(min(100%,110px),1fr))}
+  }
   @media(max-width:780px) {
     #nav .settings-shortcut {margin-top:0;border-top:0}
     .view-switch button {min-width:40px}

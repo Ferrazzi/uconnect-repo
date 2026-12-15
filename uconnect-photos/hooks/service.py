@@ -147,6 +147,14 @@ class Handler(BaseHTTPRequestHandler):
                               "mediaSync": 2, "videoUploadLimit": VIDEO_UPLOAD_LIMIT})
         if get and route == "/api/categories/match":
             return self.json(catalog.match_status(args.get("id", "")))
+        if get and route == "/api/series" and catalog.kind == "video":
+            return self.json({"series": catalog.list_series(args)})
+        if get and route == "/api/genres" and catalog.kind == "video":
+            return self.json({"genres": catalog.video_genres()})
+        if get and route == "/api/years" and catalog.kind == "video":
+            return self.json({"years": catalog.video_years()})
+        if get and route == "/api/recent" and catalog.kind == "video":
+            return self.json({"items": catalog.recently_added(int(args.get("limit", "24")))})
         if get and route == "/api/folders":
             return self.json({"folders": catalog.folders(args.get("slot", ""), args.get("path", ""))})
         if self.command == "PUT" and route == "/api/photos":
@@ -169,7 +177,24 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(catalog.match_category(body.get("id", "")), 202)
             if route == "/api/categories/remove":
                 return self.json(catalog.remove_category(body.get("id", "")))
-        item = re.fullmatch(r"/api/items/([0-9a-f]{64})(?:/(candidates|metadata))?", route)
+        series_match = re.fullmatch(r"/api/series/([0-9a-f]{64})(?:/(season)/(\d+)|(candidates)|(metadata)|(next))?", route)
+        if series_match and catalog.kind == "video":
+            sid = series_match[1]
+            if series_match[2] == "season":
+                if get:
+                    return self.json({"episodes": catalog.series_episodes(sid, int(series_match[3]))})
+            elif series_match[4] == "candidates":
+                if get:
+                    return self.json({"matches": catalog.series_candidates(sid, args.get("title", ""), args.get("year", ""))})
+            elif series_match[5] == "metadata":
+                if self.command == "POST":
+                    return self.json(catalog.scrape_series(sid, body.get("tmdbId")))
+            elif series_match[6] == "next":
+                raise Error(400, "use_item_next")
+            else:
+                if get:
+                    return self.json(catalog.get_series(sid))
+        item = re.fullmatch(r"/api/items/([0-9a-f]{64})(?:/(candidates|metadata|next))?", route)
         if item:
             key, action = item.groups()
             if action is None:
@@ -181,6 +206,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json({"matches": catalog.candidates(key, args.get("title", ""), args.get("year", ""))})
             if action == "metadata" and self.command == "POST":
                 return self.json(catalog.scrape(key, body.get("tmdbId")))
+            if action == "next" and get and catalog.kind == "video":
+                result = catalog.next_episode(key)
+                return self.json(result if result else {"next": None})
         raise Error(404, "not_found")
 
     def serve(self):

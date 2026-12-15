@@ -250,6 +250,82 @@ class MediaTest(unittest.TestCase):
         cont = self.request(server, "/api/items?view=continue")[2]["items"]
         self.assertEqual(len(cont), 0)
 
+    def test_video_series_grouping_and_seasons(self):
+        server, roots = self.serve("video", series="shows")
+        show_dir = roots["series"] / "Breaking Bad"
+        show_dir.mkdir()
+        for s, e in ((1, 1), (1, 2), (1, 3), (2, 1), (2, 2)):
+            (show_dir / f"Breaking.Bad.S{s:02d}E{e:02d}.720p.mp4").write_bytes(b"ep%d%d" % (s, e))
+        self.request(server, "/api/categories",
+                     {"name": "TV Shows", "slot": "series", "folder": "", "kind": "tv"})
+        all_series = self.request(server, "/api/series")[2]["series"]
+        self.assertEqual(len(all_series), 1)
+        show = all_series[0]
+        self.assertIn("Breaking Bad", show["title"])
+        self.assertEqual(show["episodeCount"], 5)
+        detail = self.request(server, "/api/series/" + show["id"])[2]
+        self.assertEqual(len(detail["seasons"]), 2)
+        s1 = next(s for s in detail["seasons"] if s["season"] == 1)
+        self.assertEqual(len(s1["episodes"]), 3)
+        s2 = next(s for s in detail["seasons"] if s["season"] == 2)
+        self.assertEqual(len(s2["episodes"]), 2)
+        s1_eps = self.request(server, f"/api/series/{show['id']}/season/1")[2]["episodes"]
+        self.assertEqual(len(s1_eps), 3)
+        self.assertEqual(s1_eps[0]["seasonNum"], 1)
+        self.assertEqual(s1_eps[0]["episodeNum"], 1)
+
+    def test_video_next_episode(self):
+        server, roots = self.serve("video", series="shows")
+        show_dir = roots["series"] / "ShowX"
+        show_dir.mkdir()
+        (show_dir / "ShowX.S01E01.mp4").write_bytes(b"ep01")
+        (show_dir / "ShowX.S01E02.mp4").write_bytes(b"ep02")
+        (show_dir / "ShowX.S02E01.mp4").write_bytes(b"ep03")
+        self.request(server, "/api/categories",
+                     {"name": "Shows", "slot": "series", "folder": "", "kind": "tv"})
+        items = self.request(server, "/api/items")[2]["items"]
+        ep1 = next(i for i in items if "S01E01" in i["path"].upper())
+        nxt = self.request(server, f"/api/items/{ep1['id']}/next")[2]
+        self.assertIn("S01E02", nxt.get("path", "").upper() or "")
+        ep2 = next(i for i in items if "S01E02" in i["path"].upper())
+        nxt2 = self.request(server, f"/api/items/{ep2['id']}/next")[2]
+        self.assertIn("S02E01", nxt2.get("path", "").upper() or "")
+
+    def test_video_watched_state(self):
+        server, roots = self.serve("video", movies="films")
+        (roots["movies"] / "Movie.mp4").write_bytes(b"movie01")
+        self.request(server, "/api/categories",
+                     {"name": "Films", "slot": "movies", "folder": "", "kind": "movie"})
+        items = self.request(server, "/api/items")[2]["items"]
+        item = items[0]
+        self.assertFalse(item["watched"])
+        self.request(server, "/api/items/" + item["id"], {"position": 100, "duration": 110})
+        updated = self.request(server, "/api/items/" + item["id"])[2]
+        self.assertTrue(updated["watched"])
+
+    def test_video_recently_added(self):
+        server, roots = self.serve("video", movies="films")
+        for i in range(5):
+            (roots["movies"] / f"Film{i}.mp4").write_bytes(b"f%d" % i)
+        self.request(server, "/api/categories",
+                     {"name": "Films", "slot": "movies", "folder": "", "kind": "movie"})
+        recent = self.request(server, "/api/recent?limit=3")[2]["items"]
+        self.assertEqual(len(recent), 3)
+
+    def test_video_genres_and_years(self):
+        server, roots = self.serve("video", movies="films")
+        (roots["movies"] / "Action.2023.mp4").write_bytes(b"action")
+        (roots["movies"] / "Action.2023.nfo").write_text(
+            "<movie><title>Action</title><year>2023</year><genre>Action</genre><genre>Thriller</genre></movie>")
+        self.request(server, "/api/categories",
+                     {"name": "Films", "slot": "movies", "folder": "", "kind": "movie"})
+        self.request(server, "/api/items")[2]
+        genres = self.request(server, "/api/genres")[2]["genres"]
+        self.assertIn("Action", genres)
+        self.assertIn("Thriller", genres)
+        years = self.request(server, "/api/years")[2]["years"]
+        self.assertIn("2023", years)
+
     def test_static_files_no_404_on_missing_tmdb_svg(self):
         server, _ = self.serve("photos", photos="main")
         status, _, _ = self.request(server, "/app.css", authorized=False)
