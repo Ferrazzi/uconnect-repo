@@ -520,10 +520,28 @@ function photoViewer(item) {
    before?btn("Previous",()=>photoViewer(before),"left"):null,after?btn("Next",()=>photoViewer(after),"right"):null))));
  close.focus();
 }
-function play(item) {
- const video=el("video",{class:"asset",src:asset(item),controls:"",autoplay:"",playsinline:"",
-  onloadedmetadata:()=>{if(item.position>0&&item.position<video.duration*.95)video.currentTime=item.position;},
-  onerror:()=>report(tr("The browser cannot play this format."),true)});
+async function play(item) {
+ const video=el("video",{class:"asset",controls:"",autoplay:"",playsinline:"",
+  onloadedmetadata:()=>{if(!hlsPlayer&&item.position>0&&item.position<video.duration*.95)video.currentTime=item.position;},
+  onerror:()=>{if(!hlsPlayer)report(tr("The browser cannot play this format."),true);}});
+ let hlsPlayer=null,streamId=null;
+ const ext=(item.path||"").split(".").pop().toLowerCase();
+ if(["mp4","m4v","webm"].includes(ext)){video.src=asset(item);}
+ else{
+   try{
+     const info=await api("/api/items/"+item.id+"/stream",{startTime:item.position||0});
+     streamId=item.id;
+     if(typeof Hls!=="undefined"&&Hls.isSupported()){
+       hlsPlayer=new Hls({maxBufferLength:30});
+       hlsPlayer.loadSource(info.hlsUrl);
+       hlsPlayer.attachMedia(video);
+       hlsPlayer.on(Hls.Events.MANIFEST_PARSED,()=>video.play());
+       hlsPlayer.on(Hls.Events.ERROR,(_,data)=>{if(data.fatal)report(tr("Streaming error."),true);});
+     }else if(video.canPlayType("application/vnd.apple.mpegurl")){
+       video.src=info.hlsUrl;
+     }else{video.src=asset(item);}
+   }catch(error){video.src=asset(item);}
+ }
  let last=0;
  const remember=force=>{
    if(photos()||!Number.isFinite(video.duration)||!video.currentTime||(!force&&Math.abs(last-video.currentTime)<8))return;
@@ -534,7 +552,11 @@ function play(item) {
  video.addEventListener("timeupdate",()=>remember(false));
  video.addEventListener("pause",()=>remember(true));
  video.addEventListener("ended",()=>remember(true));
- const cleanup=()=>{remember(true);video.pause();video.removeAttribute("src");video.load();};
+ const cleanup=()=>{
+   remember(true);if(hlsPlayer){hlsPlayer.destroy();hlsPlayer=null;}
+   video.pause();video.removeAttribute("src");video.load();
+   if(streamId)api("/api/items/"+streamId+"/stream-stop",{}).catch(()=>{});
+ };
  const back=()=>{cleanup();modal.removeEventListener("close",cleanup);if(item.returnPhoto)photoViewer(item.returnPhoto);else videoDetails(item);};
  fullscreen(el("div",{class:"viewer-stage"},el("div",{class:"viewer-head"},btn("Back",back,"left"),
    el("h2",{},item.title),download(item)),video,el("div",{class:"viewer-foot"})));

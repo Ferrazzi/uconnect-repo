@@ -66,4 +66,4 @@ Object.assign(it,{"Series":"Serie TV","All series":"Tutte le serie","Season":"St
  "No series found.":"Nessuna serie trovata.","Match series":"Abbina serie","Series metadata updated.":"Metadati della serie aggiornati.",
  "episode":"episodio"});
 Object.assign(en,{"episodes":"episodes","watched":"watched","episode":"episode"});
-Object.assign(it,{"Media info":"Info media"});
+Object.assign(it,{"Media info":"Info media","Streaming error.":"Errore di streaming.","Continue watching":"Continua a guardare"});

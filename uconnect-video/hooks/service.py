@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 from catalog import Catalog, Error, VIDEO_UPLOAD_LIMIT
 
 ROOT = pathlib.Path(__file__).parent
-FILES = {"/": "index.html", "/app.css": "app.css", "/app.js": "app.js", "/i18n.js": "i18n.js", "/icon.png": "icon.png"}
+FILES = {"/": "index.html", "/app.css": "app.css", "/app.js": "app.js", "/i18n.js": "i18n.js", "/icon.png": "icon.png", "/hls.min.js": "hls.min.js"}
 if (ROOT / "tmdb.svg").is_file():
     FILES["/tmdb.svg"] = "tmdb.svg"
 CSP = ("default-src 'self'; img-src 'self' https://image.tmdb.org; script-src 'self'; "
@@ -65,7 +65,7 @@ class Handler(BaseHTTPRequestHandler):
             raise Error(413, "file_too_large")
         return length
 
-    def serve_file(self, path, *, media=False, attachment=False, filename=None):
+    def serve_file(self, path, *, media=False, attachment=False, filename=None, content_type=None):
         with path.open("rb") as stream:
             stat = os.fstat(stream.fileno())
             size = stat.st_size
@@ -93,8 +93,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(304, mimetypes.guess_type(str(path))[0] or "application/octet-stream",
                           0, cache=cache, headers=headers)
                 return
-            mime = mimetypes.guess_type(str(path))[0]
-            if media:
+            mime = content_type or mimetypes.guess_type(str(path))[0]
+            if not content_type and media:
                 mime = self.server.catalog.types.get(path.suffix[1:].lower(), mime)
             if mime and (mime.startswith("text/") or path.suffix == ".js"):
                 mime += "; charset=utf-8"
@@ -132,7 +132,18 @@ class Handler(BaseHTTPRequestHandler):
             if not path:
                 raise Error(404, "not_found")
             return self.serve_file(path, media=True, attachment=args.get("download") == "1")
-        if not route.startswith("/api/"):
+        stream = re.fullmatch(r"/stream/([0-9a-f]{64})/(master\.m3u8|seg_\d{5}\.ts)", route)
+        if get and stream and catalog.kind == "video":
+            sid, name = stream.groups()
+            if name == "master.m3u8":
+                path = catalog.streams.playlist(sid) if catalog.streams else None
+            else:
+                path = catalog.streams.segment(sid, name) if catalog.streams else None
+            if not path:
+                raise Error(404, "not_found")
+            ctype = "application/vnd.apple.mpegurl" if name.endswith(".m3u8") else "video/mp2t"
+            return self.serve_file(path, media=True, content_type=ctype)
+        if not route.startswith("/api/") and not route.startswith("/stream/"):
             raise Error(404, "not_found")
         if self.headers.get("X-UConnect-Client") != "1":
             raise Error(403, "invalid_client")
@@ -194,7 +205,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 if get:
                     return self.json(catalog.get_series(sid))
-        item = re.fullmatch(r"/api/items/([0-9a-f]{64})(?:/(candidates|metadata|next|info))?", route)
+        item = re.fullmatch(r"/api/items/([0-9a-f]{64})(?:/(candidates|metadata|next|info|stream|stream-stop))?", route)
         if item:
             key, action = item.groups()
             if action is None:
@@ -211,6 +222,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(result if result else {"next": None})
             if action == "info" and get and catalog.kind == "video":
                 return self.json(catalog.probe_item(key))
+            if action == "stream" and get and catalog.kind == "video":
+                return self.json(catalog.stream_info(key))
+            if action == "stream" and self.command == "POST" and catalog.kind == "video":
+                return self.json(catalog.start_stream(key, body.get("startTime", 0)))
+            if action == "stream-stop" and self.command == "POST" and catalog.kind == "video":
+                return self.json(catalog.stop_stream(key))
         raise Error(404, "not_found")
 
     def serve(self):

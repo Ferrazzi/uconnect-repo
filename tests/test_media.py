@@ -369,8 +369,31 @@ class MediaTest(unittest.TestCase):
         status, _, _ = self.request(server, "/tmdb.svg", authorized=False)
         self.assertEqual(status, 404)
 
+    def test_video_stream_info_direct(self):
+        server, roots = self.serve("video", movies="films")
+        (roots["movies"] / "Movie.mp4").write_bytes(b"fake-mp4")
+        self.request(server, "/api/categories",
+                     {"name": "Films", "slot": "movies", "folder": "", "kind": "movie"})
+        items = self.request(server, "/api/items")[2]["items"]
+        item_id = items[0]["id"]
+        status, _, data = self.request(server, f"/api/items/{item_id}/stream")
+        self.assertEqual(status, 200)
+        self.assertEqual(data["mode"], "direct")
+
+    def test_video_stream_info_hls(self):
+        server, roots = self.serve("video", movies="films")
+        (roots["movies"] / "Movie.mkv").write_bytes(b"fake-mkv")
+        self.request(server, "/api/categories",
+                     {"name": "Films", "slot": "movies", "folder": "", "kind": "movie"})
+        items = self.request(server, "/api/items")[2]["items"]
+        item_id = items[0]["id"]
+        status, _, data = self.request(server, f"/api/items/{item_id}/stream")
+        self.assertEqual(status, 200)
+        self.assertEqual(data["mode"], "hls")
+        self.assertIn("/stream/", data["hlsUrl"])
+
     def test_packages_share_runtime(self):
-        for name in ("catalog.py", "service.py", "app.css", "app.js", "i18n.js", "index.html"):
+        for name in ("catalog.py", "service.py", "app.css", "app.js", "i18n.js", "index.html", "hls.min.js"):
             self.assertEqual((ROOT/"uconnect-photos"/"hooks"/name).read_bytes(),
                              (ROOT/"uconnect-video"/"hooks"/name).read_bytes(), name)
 

@@ -8,7 +8,7 @@ Last updated: 2026-12-15
 | UConnect Download | 0.4.5 |
 | UConnect Note | 0.3.3 |
 | UConnect Foto | 0.1.4 |
-| UConnect Video | 0.2.1 |
+| UConnect Video | 0.3.0 |
 
 ---
 
@@ -155,13 +155,15 @@ Last updated: 2026-12-15
 
 ---
 
-## Phase F — Video 0.3.0 (Streaming)
-- ⚪ HLS streaming
-- ⚪ Direct Play / Direct Stream / Transcode modes
-- ⚪ Adaptive quality
-- ⚪ Seeking and resume
-- ⚪ FFmpeg process management
-- ⚪ Session limiting
+## Phase F — Video 0.3.0 (Streaming) — DONE
+- 🟢 HLS streaming via FFmpeg transcoding (libx264/aac, 6s segments)
+- 🟢 Direct Play for mp4/m4v/webm, HLS transcode for mkv/avi/ts/etc.
+- 🟢 StreamManager: session creation, eviction (5min idle), max 3 concurrent
+- 🟢 API: GET/POST `/api/items/<id>/stream`, POST `/stream-stop`
+- 🟢 HLS segment serving at `/stream/<id>/master.m3u8` and `/stream/<id>/seg_*.ts`
+- 🟢 Frontend: hls.js player with auto-fallback to native HLS (Safari) or direct play
+- 🟢 Session cleanup on player close, resume position saved
+- 🟢 2 new streaming tests (direct info, HLS info)
 
 ---
 
@@ -183,4 +185,4 @@ Last updated: 2026-12-15
 
 ---
 
-## Progress: Phase A done, Phase C mostly done, Phase D done, Phase E done
+## Progress: Phase A done, Phase C mostly done, Phase D done, Phase E done, Phase F done

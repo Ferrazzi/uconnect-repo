@@ -139,6 +139,132 @@ def nfo_details(path):
     return {}
 
 
+DIRECT_PLAY = {"mp4", "m4v", "webm"}
+HLS_SEGMENT_DURATION = 6
+MAX_STREAM_SESSIONS = 3
+
+
+class StreamSession:
+    __slots__ = ("item_id", "output_dir", "process", "created", "last_access", "ready")
+
+    def __init__(self, item_id, output_dir):
+        self.item_id = item_id
+        self.output_dir = pathlib.Path(output_dir)
+        self.process = None
+        self.created = time.monotonic()
+        self.last_access = self.created
+        self.ready = False
+
+    def touch(self):
+        self.last_access = time.monotonic()
+
+
+class StreamManager:
+    def __init__(self, state_dir):
+        self.state = pathlib.Path(state_dir) / "streams"
+        self.state.mkdir(parents=True, exist_ok=True)
+        self.sessions = {}
+        self.lock = threading.Lock()
+        self._cleanup_old()
+
+    def _cleanup_old(self):
+        for child in self.state.iterdir():
+            if child.is_dir():
+                shutil.rmtree(child, ignore_errors=True)
+
+    def can_direct_play(self, path):
+        return path.suffix[1:].lower() in DIRECT_PLAY
+
+    def get_or_create(self, item_id, source_path, start_time=0):
+        with self.lock:
+            session = self.sessions.get(item_id)
+            if session and session.process and session.process.poll() is None:
+                session.touch()
+                return session
+            self._evict_expired()
+            if len(self.sessions) >= MAX_STREAM_SESSIONS:
+                oldest = min(self.sessions.values(), key=lambda s: s.last_access)
+                self._stop(oldest)
+            output = self.state / item_id
+            output.mkdir(exist_ok=True)
+            session = StreamSession(item_id, output)
+            self.sessions[item_id] = session
+        self._start_transcode(session, source_path, start_time)
+        return session
+
+    def _start_transcode(self, session, source_path, start_time):
+        exe = shutil.which("ffmpeg")
+        if not exe:
+            return
+        playlist = session.output_dir / "master.m3u8"
+        args = [exe, "-hide_banner", "-loglevel", "error"]
+        if start_time > 0:
+            args += ["-ss", str(int(start_time))]
+        args += [
+            "-i", str(source_path),
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+            "-c:a", "aac", "-b:a", "128k", "-ac", "2",
+            "-f", "hls",
+            "-hls_time", str(HLS_SEGMENT_DURATION),
+            "-hls_list_size", "0",
+            "-hls_segment_filename", str(session.output_dir / "seg_%05d.ts"),
+            "-hls_flags", "delete_segments+independent_segments",
+            str(playlist),
+        ]
+        try:
+            session.process = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            session.ready = True
+        except OSError:
+            session.ready = False
+
+    def playlist(self, item_id):
+        session = self.sessions.get(item_id)
+        if not session:
+            return None
+        session.touch()
+        path = session.output_dir / "master.m3u8"
+        if path.is_file():
+            return path
+        return None
+
+    def segment(self, item_id, name):
+        session = self.sessions.get(item_id)
+        if not session:
+            return None
+        session.touch()
+        path = session.output_dir / name
+        if path.is_file() and path.suffix == ".ts" and path.resolve().parent == session.output_dir.resolve():
+            return path
+        return None
+
+    def stop(self, item_id):
+        with self.lock:
+            session = self.sessions.pop(item_id, None)
+            if session:
+                self._stop(session)
+
+    def _stop(self, session):
+        if session.process and session.process.poll() is None:
+            session.process.terminate()
+            try:
+                session.process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                session.process.kill()
+        shutil.rmtree(session.output_dir, ignore_errors=True)
+        self.sessions.pop(session.item_id, None)
+
+    def _evict_expired(self):
+        now = time.monotonic()
+        expired = [s for s in self.sessions.values() if now - s.last_access > 300]
+        for session in expired:
+            self._stop(session)
+
+    def cleanup_all(self):
+        with self.lock:
+            for session in list(self.sessions.values()):
+                self._stop(session)
+
+
 class Catalog:
     def __init__(self, kind, state, roots):
         self.kind = kind
@@ -151,6 +277,7 @@ class Catalog:
         self.upload_lock = threading.Lock()
         self.last_scan = 0
         self.last_unavailable = []
+        self.streams = StreamManager(state) if kind == "video" else None
         self.match_lock = threading.Lock()
         self.matches = {}
         with self.database() as db:
@@ -854,6 +981,31 @@ class Catalog:
             return result
         except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
             return path
+
+    def stream_info(self, item_id):
+        """Return streaming mode info for a video item."""
+        if self.kind != "video":
+            raise Error(404, "not_found")
+        row = self.item(item_id)
+        path = self.file(row)
+        direct = self.streams.can_direct_play(path) if self.streams else True
+        return {"mode": "direct" if direct else "hls", "directUrl": "/media/" + item_id if direct else None,
+                "hlsUrl": None if direct else "/stream/" + item_id + "/master.m3u8"}
+
+    def start_stream(self, item_id, start_time=0):
+        """Start an HLS transcode session for a video item."""
+        if self.kind != "video" or not self.streams:
+            raise Error(404, "not_found")
+        row = self.item(item_id)
+        path = self.file(row)
+        self.streams.get_or_create(item_id, path, start_time)
+        return {"session": item_id, "hlsUrl": "/stream/" + item_id + "/master.m3u8"}
+
+    def stop_stream(self, item_id):
+        """Stop an HLS transcode session."""
+        if self.streams:
+            self.streams.stop(item_id)
+        return {"ok": True}
 
     def upload(self, path, stream, length, expected, workspace):
         if self.kind != "photos":
