@@ -50,10 +50,13 @@ function report(message,error=false) {
  clearTimeout(noticeTimer); noticeTimer=setTimeout(()=>{box.hidden=true;},error?9000:5000);
 }
 function reportError(error) {report(tr(en[error.message]?error.message:"Operation failed."),true);}
-async function api(path,body) {
+async function api(path,body,method) {
  const headers={"X-UConnect-Client":"1"}, options={headers,redirect:"error",cache:"no-store"};
- if(body!==undefined) {
+ if(method){options.method=method;}
+ if(body!==undefined&&!method) {
    options.method="POST"; headers["Content-Type"]="application/json"; options.body=JSON.stringify(body);
+ } else if(body!==undefined&&method==="POST"){
+   headers["Content-Type"]="application/json"; options.body=JSON.stringify(body);
  }
  const response=await fetch(path,options), data=await response.json();
  if(!response.ok) throw new Error(data.error);
@@ -386,7 +389,39 @@ function settings() {
            (entry.errors?" ("+entry.errors+" errors)":""))));
      }catch(error){reportError(error);}
    },"scan"),logBox));
+ const profileBox=el("div",{class:"profile-list"});
+ const loadProfiles=async()=>{
+   try{const data=await api("/api/profiles");
+     profileBox.replaceChildren(...data.profiles.map(p=>
+       el("div",{class:"profile-row"},
+         el("span",{class:"profile-avatar",style:"background:"+p.color},p.name[0].toUpperCase()),
+         el("span",{},p.name+(p.is_child?" ("+tr("Child")+")":"")),
+         p.max_rating?el("span",{class:"chip"},p.max_rating):null,
+         btn(tr("Edit"),()=>profileForm(p,loadProfiles),"settings"),
+         btn(tr("Remove"),async()=>{await api("/api/profiles/"+p.id,{},"DELETE");loadProfiles();},"trash"))),
+       data.profiles.length?null:el("p",{class:"hint"},tr("No profiles yet.")));
+   }catch(error){reportError(error);}
+ };
+ panels.push(el("section",{class:"panel"},el("h2",{},tr("Profiles")),
+   btn(tr("Add profile"),()=>profileForm({},loadProfiles),"person"),profileBox));
+ loadProfiles();
  content.replaceChildren(el("div",{class:"settings"},panels));
+}
+function profileForm(item={},onSave=()=>{}) {
+ const name=input(item.name||"",{maxlength:40,required:""});
+ const color=el("input",{type:"color",value:item.color||"#5b8def"});
+ const pin=input("",{maxlength:6,inputmode:"numeric",pattern:"[0-9]{4,6}",placeholder:item.id?tr("Leave empty to keep"):"4-6 digits"});
+ const maxRating=select([["",""],["G","G"],["PG","PG"],["PG-13","PG-13"],["R","R"]],item.maxRating||"");
+ const isChild=el("input",{type:"checkbox"});isChild.checked=!!item.isChild||!!item.is_child;
+ const fields=[field(tr("Name"),name),field(tr("Color"),color),field(tr("PIN"),pin),
+   field(tr("Max rating"),maxRating),field(tr("Child profile"),isChild)];
+ dialog(tr(item.id?"Edit profile":"Add profile"),form(fields,async()=>{
+   const body={name:name.value.trim(),color:color.value,maxRating:maxRating.value,isChild:isChild.checked};
+   if(pin.value)body.pin=pin.value;
+   if(item.id)await api("/api/profiles/"+item.id,body);
+   else await api("/api/profiles",body);
+   modal.close();onSave();report(tr("Profile saved."));
+ }));
 }
 function categoryForm(item={}) {
  const name=input(item.name,{maxlength:80,required:""}), path=input(item.folder,{maxlength:1024});

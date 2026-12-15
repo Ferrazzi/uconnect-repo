@@ -175,8 +175,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.json({"years": catalog.video_years()})
         if get and route == "/api/recent" and catalog.kind == "video":
             return self.json({"items": catalog.recently_added(int(args.get("limit", "24")))})
+        if get and route == "/api/profiles":
+            return self.json({"profiles": catalog.list_profiles()})
         if get and route == "/api/folders":
             return self.json({"folders": catalog.folders(args.get("slot", ""), args.get("path", ""))})
+        profile = re.fullmatch(r"/api/profiles/([0-9a-f]{12})", route)
+        if profile and get:
+            return self.json(catalog.update_profile(profile.group(1), {}))
+        if profile and self.command == "DELETE":
+            return self.json(catalog.delete_profile(profile.group(1)))
         if self.command == "PUT" and route == "/api/photos":
             self.close_connection = True
             return self.json(catalog.upload(args.get("path", ""), self.rfile, self.length(VIDEO_UPLOAD_LIMIT),
@@ -187,6 +194,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(catalog.configure(body))
             if route == "/api/scan":
                 return self.json({"unavailable": catalog.scan(force=True)})
+            if route == "/api/profiles":
+                return self.json(catalog.create_profile(body), 201)
+            if route == "/api/profiles/verify":
+                return self.json(catalog.verify_pin(body.get("id", ""), body.get("pin", "")))
+            if profile:
+                return self.json(catalog.update_profile(profile.group(1), body))
             if route == "/api/albums":
                 return self.json(catalog.add_album(body), 201)
             if route == "/api/albums/items":
@@ -254,7 +267,7 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, TypeError):
             self.json({"error": "invalid_request"}, 400)
 
-    do_GET = do_HEAD = do_POST = do_PUT = serve
+    do_GET = do_HEAD = do_POST = do_PUT = do_DELETE = serve
 
 
 def create_server(kind, state, roots, bind):

@@ -1,12 +1,12 @@
 manifestVersion: 1
 id: uconnect-video
 name: UConnect Video
-version: "0.4.0"
+version: "0.5.0"
 tagline: A personal library for movies, series and home videos
 description: Connect folders to categories and browse your library of movies, series and personal
   videos. Automatically group TV shows into series with seasons and episodes. Read local NFO metadata
-  and posters or match titles with TMDB. Stream any format via HLS transcoding (FFmpeg), view media
-  info (codecs, resolution, bitrate, tracks), and resume playback with watched state tracking.
+  and posters or match titles with TMDB. Stream any format via HLS transcoding (FFmpeg), discover
+  subtitles (SRT/VTT/ASS), view media info, and manage user profiles with parental controls.
 developer: UConnect
 website: https://github.com/Ferrazzi/uconnect-repo
 repo: https://github.com/Ferrazzi/uconnect-repo

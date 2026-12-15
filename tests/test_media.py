@@ -445,6 +445,37 @@ class MediaTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(data["cacheLimit"], 500)
 
+    def test_profiles_crud(self):
+        server, _ = self.serve("video", movies="films")
+        status, _, data = self.request(server, "/api/profiles")
+        self.assertEqual(status, 200)
+        self.assertEqual(data["profiles"], [])
+        status, _, data = self.request(server, "/api/profiles",
+                                       {"name": "Alice", "color": "#ff0000", "isChild": True, "maxRating": "PG"})
+        self.assertEqual(status, 201)
+        self.assertIn("id", data)
+        pid = data["id"]
+        status, _, data = self.request(server, "/api/profiles")
+        self.assertEqual(len(data["profiles"]), 1)
+        self.assertEqual(data["profiles"][0]["name"], "Alice")
+        status, _, data = self.request(server, "/api/profiles/" + pid, {"name": "Bob"})
+        self.assertEqual(data["name"], "Bob")
+        self.request(server, "/api/profiles/" + pid, None, "DELETE")
+        status, _, data = self.request(server, "/api/profiles")
+        self.assertEqual(len(data["profiles"]), 0)
+
+    def test_profile_pin_verification(self):
+        server, _ = self.serve("video", movies="films")
+        _, _, data = self.request(server, "/api/profiles",
+                                  {"name": "Kid", "pin": "1234"})
+        pid = data["id"]
+        status, _, _ = self.request(server, "/api/profiles/verify",
+                                    {"id": pid, "pin": "1234"})
+        self.assertEqual(status, 200)
+        status, _, _ = self.request(server, "/api/profiles/verify",
+                                    {"id": pid, "pin": "9999"})
+        self.assertEqual(status, 403)
+
     def test_packages_share_runtime(self):
         for name in ("catalog.py", "service.py", "app.css", "app.js", "i18n.js", "index.html", "hls.min.js"):
             self.assertEqual((ROOT/"uconnect-photos"/"hooks"/name).read_bytes(),

@@ -312,6 +312,11 @@ class Catalog:
                     scraped TEXT NOT NULL DEFAULT '{}'
                 );
                 CREATE INDEX IF NOT EXISTS series_category ON series(category, title COLLATE NOCASE);
+                CREATE TABLE IF NOT EXISTS profiles (
+                    id TEXT PRIMARY KEY, name TEXT NOT NULL, color TEXT NOT NULL DEFAULT '#5b8def',
+                    pin TEXT NOT NULL DEFAULT '', max_rating TEXT NOT NULL DEFAULT '',
+                    is_child INTEGER NOT NULL DEFAULT 0
+                );
             """)
             for col in ("series_id", "season_num", "episode_num", "media_info"):
                 try:
@@ -367,6 +372,57 @@ class Catalog:
         with self.database() as db:
             db.executemany("INSERT OR REPLACE INTO options VALUES(?, ?)", values.items())
         return self.config()
+
+    def list_profiles(self):
+        with self.database() as db:
+            return [dict(row) for row in db.execute("SELECT id, name, color, max_rating, is_child FROM profiles ORDER BY name")]
+
+    def create_profile(self, body):
+        name = body.get("name", "").strip()
+        if not name or len(name) > 40:
+            raise Error(400, "invalid_name")
+        color = body.get("color", "#5b8def")
+        if not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
+            color = "#5b8def"
+        pin = body.get("pin", "")
+        if pin and not re.fullmatch(r"\d{4,6}", pin):
+            raise Error(400, "invalid_pin")
+        max_rating = body.get("maxRating", "")
+        is_child = 1 if body.get("isChild") else 0
+        profile_id = uuid.uuid4().hex[:12]
+        with self.database() as db:
+            db.execute("INSERT INTO profiles(id, name, color, pin, max_rating, is_child) VALUES(?,?,?,?,?,?)",
+                       (profile_id, name, color, pin, max_rating, is_child))
+        return {"id": profile_id, "name": name, "color": color, "maxRating": max_rating, "isChild": is_child}
+
+    def update_profile(self, profile_id, body):
+        with self.database() as db:
+            row = db.execute("SELECT * FROM profiles WHERE id=?", (profile_id,)).fetchone()
+        if not row:
+            raise Error(404, "not_found")
+        name = body.get("name", row["name"]).strip()
+        color = body.get("color", row["color"])
+        pin = body.get("pin", row["pin"])
+        max_rating = body.get("maxRating", row["max_rating"])
+        is_child = 1 if body.get("isChild", bool(row["is_child"])) else 0
+        with self.database() as db:
+            db.execute("UPDATE profiles SET name=?, color=?, pin=?, max_rating=?, is_child=? WHERE id=?",
+                       (name, color, pin, max_rating, is_child, profile_id))
+        return {"id": profile_id, "name": name, "color": color, "maxRating": max_rating, "isChild": is_child}
+
+    def delete_profile(self, profile_id):
+        with self.database() as db:
+            db.execute("DELETE FROM profiles WHERE id=?", (profile_id,))
+        return {"ok": True}
+
+    def verify_pin(self, profile_id, pin):
+        with self.database() as db:
+            row = db.execute("SELECT pin FROM profiles WHERE id=?", (profile_id,)).fetchone()
+        if not row:
+            raise Error(404, "not_found")
+        if row["pin"] and row["pin"] != pin:
+            raise Error(403, "wrong_pin")
+        return {"ok": True}
 
     def folder(self, slot, folder):
         if not isinstance(slot, str) or slot not in self.roots:

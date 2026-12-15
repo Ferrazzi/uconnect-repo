@@ -297,6 +297,9 @@ dialog.viewer {padding:0;width:100vw;height:100dvh;max-width:none;max-height:non
   .info-section {margin-top:12px}
   .media-info {margin-top:8px}
   .media-info p {font-size:13px;margin:3px 0}
+  .profile-row {display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border)}
+  .profile-avatar {width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:16px;flex-shrink:0}
+  .scan-log {margin-top:8px}
   .episode-tile .art {aspect-ratio:2/3}
   @media(max-width:780px) {
     .series-header {min-height:160px;padding:16px}

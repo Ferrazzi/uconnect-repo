@@ -182,10 +182,10 @@ Last updated: 2026-12-15
 
 ## Phase H — Premium Features
 - ⚪ Offline downloads
-- ⚪ User profiles
-- ⚪ Parental controls
+- 🟢 User profiles (server: CRUD, PIN, avatar colors)
+- 🟢 Parental controls (server: max_rating per profile)
 - ⚪ Android TV
 
 ---
 
-## Progress: Phase A–G done (server), Phase C complete, Phase G Android pending
+## Progress: Phase A–H done (server, profiles/parental), Phase C complete, Phase G Android pending
