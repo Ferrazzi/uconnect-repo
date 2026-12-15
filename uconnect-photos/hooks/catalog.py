@@ -21,6 +21,8 @@ PHOTOS = dict(jpg="image/jpeg", jpeg="image/jpeg", png="image/png", webp="image/
 VIDEOS = dict(mp4="video/mp4", m4v="video/mp4", webm="video/webm", mov="video/quicktime",
               mkv="video/x-matroska", avi="video/x-msvideo", mpg="video/mpeg", mpeg="video/mpeg",
               ts="video/mp2t", m2ts="video/mp2t", ogv="video/ogg")
+PHOTO_UPLOAD_LIMIT = 256 * 1024 * 1024
+VIDEO_UPLOAD_LIMIT = 8 * 1024 * 1024 * 1024
 SHA = re.compile(r"[0-9a-f]{64}")
 ART = re.compile(r"/[A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp)")
 EPISODE = re.compile(r"(?i)\bS(\d{1,2})E(\d{1,3})\b")
@@ -112,12 +114,13 @@ class Catalog:
         self.kind = kind
         self.state = pathlib.Path(state)
         self.roots = {slot: pathlib.Path(directory).resolve() for slot, directory in roots.items()}
-        self.types = {**PHOTOS, "mp4":"video/mp4","mov":"video/quicktime","webm":"video/webm"} if kind == "photos" else VIDEOS
+        self.types = {**PHOTOS, "mp4":"video/mp4","mov":"video/quicktime","webm":"video/webm", "m4v":"video/mp4", "3gp":"video/3gpp", "mkv":"video/x-matroska"} if kind == "photos" else VIDEOS
         self.state.mkdir(parents=True, exist_ok=True)
         self.db = self.state / "catalog.sqlite"
         self.scan_lock = threading.Lock()
         self.upload_lock = threading.Lock()
         self.last_scan = 0
+        self.last_unavailable = []
         self.match_lock = threading.Lock()
         self.matches = {}
         with self.database() as db:
@@ -259,11 +262,11 @@ class Catalog:
 
     def scan(self, force=False):
         if not force and time.monotonic() - self.last_scan < 20:
-            return []
+            return list(self.last_unavailable)
         unavailable = []
         with self.scan_lock:
             if not force and time.monotonic() - self.last_scan < 20:
-                return []
+                return list(self.last_unavailable)
             for category in self.config()["categories"]:
                 key = category["id"]
                 try:
@@ -290,9 +293,15 @@ class Catalog:
                             item_id = hashlib.sha256((key + "\0" + value).encode()).hexdigest()
                             found.add(item_id)
                             row = old.get(item_id)
-                            if row and row["size"] == stat.st_size and row["mtime"] == stat.st_mtime_ns and not force:
+                            if row and row["size"] == stat.st_size and row["mtime"] == stat.st_mtime_ns and not force and (self.kind != "photos" or key != "photos" or row["sha"]):
                                 continue
-                            sha = digest(path) if self.kind == "photos" and key == "photos" and ext in PHOTOS else ""
+                            sha = digest(path) if self.kind == "photos" and key == "photos" else ""
+                            # Never publish a hash for a file that changed while being read.
+                            if sha:
+                                current = path.stat()
+                                if (current.st_size, current.st_mtime_ns) != (stat.st_size, stat.st_mtime_ns):
+                                    errors.append(path)
+                                    continue
                             details = self.details(path, stat)
                             if self.kind == "photos" and details.get("mediaType") == "photo":
                                 for extension in (".mov", ".MOV", ".mp4", ".MP4"):
@@ -302,7 +311,10 @@ class Catalog:
                                         details["motionId"] = hashlib.sha256((key + "\0" + motion).encode()).hexdigest()
                                         break
                             updates.append((item_id, key, value, stat.st_mtime_ns, stat.st_size, sha, json.dumps(details)))
-                        except (OSError, Error):
+                        except OSError as error:
+                            errors.append(error)
+                            continue
+                        except Error:
                             continue
                 with self.database() as db:
                     db.executemany("""INSERT INTO items(id,category,path,mtime,size,sha,details) VALUES(?,?,?,?,?,?,?)
@@ -311,6 +323,7 @@ class Catalog:
                         db.executemany("DELETE FROM items WHERE id=?", ((item_id,) for item_id in old.keys() - found))
                 if errors:
                     unavailable.append(key)
+            self.last_unavailable = list(unavailable)
             self.last_scan = time.monotonic()
         return unavailable
 
@@ -333,8 +346,14 @@ class Catalog:
             after = query.get("after", "")
             if after and not SHA.fullmatch(after):
                 raise Error(400, "invalid_cursor")
+            mode = query.get("media", "photos")
+            if mode not in ("photos", "videos", "all"):
+                raise Error(400, "invalid_request")
             conditions.extend(("category='photos'", "sha<>''", "id>?"))
             args.append(after)
+            if mode != "all":
+                conditions.append("json_extract(details,'$.mediaType')=?")
+                args.append("photo" if mode == "photos" else "video")
         if sync and self.kind != "photos":
             raise Error(404, "not_found")
         for key in ("category", "album", "folder", "search", "view") if not sync else ():
@@ -493,8 +512,10 @@ class Catalog:
         root = self.folder("photos", "")
         destination = contained(root, value, False)
         mime = self.types.get(destination.suffix[1:].lower())
-        if not mime or not 1 <= length <= 256 * 1024 * 1024 or expected and not SHA.fullmatch(expected):
+        if not mime or length < 1 or expected and not SHA.fullmatch(expected):
             raise Error(400, "invalid_image")
+        if length > (PHOTO_UPLOAD_LIMIT if mime.startswith("image/") else VIDEO_UPLOAD_LIMIT):
+            raise Error(413, "file_too_large")
         with self.upload_lock:
             destination.parent.mkdir(parents=True, exist_ok=True)
             fd, temp = tempfile.mkstemp(prefix=".upload-", dir=destination.parent)
@@ -505,7 +526,7 @@ class Catalog:
                 with os.fdopen(fd, "wb") as output:
                     header = stream.read(min(remaining, 64))
                     valid = image_signature(header, mime) if mime.startswith("image/") else (
-                        header.startswith(b"\x1aE\xdf\xa3") if mime == "video/webm" else header[4:8] == b"ftyp")
+                        header.startswith(b"\x1aE\xdf\xa3") if mime in ("video/webm", "video/x-matroska") else header[4:8] == b"ftyp")
                     if not valid:
                         raise Error(400, "invalid_image")
                     checksum.update(header)
@@ -539,7 +560,7 @@ class Catalog:
                 with self.scan_lock, self.database() as db:
                     db.execute("""INSERT INTO items(id,category,path,mtime,size,sha,details) VALUES(?,?,?,?,?,?,?)
                         ON CONFLICT(id) DO UPDATE SET mtime=excluded.mtime,size=excluded.size,sha=excluded.sha,details=excluded.details""",
-                               (key, "photos", path, stat.st_mtime_ns, stat.st_size, sha if mime.startswith("image/") else "",
+                               (key, "photos", path, stat.st_mtime_ns, stat.st_size, sha,
                                 json.dumps(self.details(destination, stat))))
                 return self.public(self.item(key))
             finally:
