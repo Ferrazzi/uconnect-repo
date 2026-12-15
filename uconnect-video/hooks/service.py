@@ -9,7 +9,7 @@ import sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlsplit
 
-from catalog import Catalog, Error
+from catalog import Catalog, Error, VIDEO_UPLOAD_LIMIT
 
 ROOT = pathlib.Path(__file__).parent
 FILES = {"/": "index.html", "/app.css": "app.css", "/app.js": "app.js", "/i18n.js": "i18n.js", "/icon.png": "icon.png", "/tmdb.svg": "tmdb.svg"}
@@ -141,14 +141,15 @@ class Handler(BaseHTTPRequestHandler):
         if get and route == "/api/albums":
             return self.json({"albums": catalog.albums()})
         if get and route == "/api/sync" and catalog.kind == "photos":
-            return self.json({**catalog.list(args, sync=True), "workspace": catalog.config()["workspace"]})
+            return self.json({**catalog.list(args, sync=True), "workspace": catalog.config()["workspace"],
+                              "mediaSync": 2, "videoUploadLimit": VIDEO_UPLOAD_LIMIT})
         if get and route == "/api/categories/match":
             return self.json(catalog.match_status(args.get("id", "")))
         if get and route == "/api/folders":
             return self.json({"folders": catalog.folders(args.get("slot", ""), args.get("path", ""))})
         if self.command == "PUT" and route == "/api/photos":
             self.close_connection = True
-            return self.json(catalog.upload(args.get("path", ""), self.rfile, self.length(256 * 1024 * 1024),
+            return self.json(catalog.upload(args.get("path", ""), self.rfile, self.length(VIDEO_UPLOAD_LIMIT),
                         self.headers.get("X-Content-SHA256", ""), self.headers.get("X-UConnect-Workspace", "")), 201)
         if self.command == "POST":
             body = self.body()

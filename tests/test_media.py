@@ -87,6 +87,38 @@ class MediaTest(unittest.TestCase):
         self.request(server, "/api/items/" + first["id"], {"trashed": False})
         self.assertEqual(len(self.request(server, "/api/sync")[2]["items"]), 3)
 
+    def test_photo_and_video_sync_opt_in_and_legacy_compatibility(self):
+        server, roots = self.serve("photos", photos="main", network="nas")
+        clip = b"\x00\x00\x00\x18ftypisom" + b"\x00" * 12
+        (roots["photos"] / "Phone.mp4").write_bytes(clip)
+        (roots["photos"] / "Photo.png").write_bytes(PHOTO)
+        (roots["network"] / "ReadOnly.mp4").write_bytes(clip)
+        # Reproduce an existing catalog created before video checksums were supported.
+        server.catalog.scan()
+        with server.catalog.database() as db:
+            db.execute("UPDATE items SET sha='' WHERE path='Phone.mp4'")
+        server.catalog.last_scan = 0
+        legacy = self.request(server, "/api/sync")[2]
+        self.assertEqual([item["path"] for item in legacy["items"]], ["Photo.png"])
+        both = self.request(server, "/api/sync?media=all")[2]
+        self.assertEqual(both["mediaSync"], 2)
+        self.assertEqual({item["path"] for item in both["items"]}, {"Photo.png", "Phone.mp4"})
+        video = self.request(server, "/api/sync?media=videos")[2]["items"][0]
+        self.assertEqual(video["sha"], hashlib.sha256(clip).hexdigest())
+        self.assertEqual(video["mediaType"], "video")
+        self.assertEqual(self.request(server, "/media/" + video["id"])[2], clip)
+        status, _, first = self.upload(server, both["workspace"], "DCIM/New.mp4", clip)
+        self.assertEqual(status, 201)
+        self.assertEqual(first["sha"], hashlib.sha256(clip).hexdigest())
+        self.assertEqual(self.upload(server, both["workspace"], "DCIM/New.mp4", clip)[2]["id"], first["id"])
+        status, _, second = self.upload(server, both["workspace"], "DCIM/New.mp4", clip + b"new")
+        self.assertEqual(status, 201)
+        self.assertNotEqual(first["path"], second["path"])
+        self.assertEqual((roots["photos"] / first["path"]).read_bytes(), clip)
+        self.assertEqual(len(self.request(server, "/api/sync?media=videos")[2]["items"]), 3)
+        self.assertEqual(len(self.request(server, "/api/sync")[2]["items"]), 1)
+        self.assertEqual(self.request(server, "/api/sync?media=unknown")[0], 400)
+
     def test_video_categories_metadata_and_range(self):
         server, roots = self.serve("video", movies="library")
         chosen = roots["movies"] / "Independent"
