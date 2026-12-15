@@ -326,6 +326,42 @@ class MediaTest(unittest.TestCase):
         years = self.request(server, "/api/years")[2]["years"]
         self.assertIn("2023", years)
 
+    def test_video_probe_no_ffprobe(self):
+        server, roots = self.serve("video", movies="films")
+        (roots["movies"] / "Movie.mp4").write_bytes(b"movie01")
+        self.request(server, "/api/categories",
+                     {"name": "Films", "slot": "movies", "folder": "", "kind": "movie"})
+        items = self.request(server, "/api/items")[2]["items"]
+        item_id = items[0]["id"]
+        status, _, data = self.request(server, f"/api/items/{item_id}/info")
+        self.assertEqual(status, 200)
+        self.assertIsInstance(data, dict)
+
+    def test_video_thumb_fallback(self):
+        server, roots = self.serve("video", movies="films")
+        movie = roots["movies"] / "Movie.mp4"
+        movie.write_bytes(b"movie01")
+        poster = roots["movies"] / "Movie.jpg"
+        poster.write_bytes(b"\xff\xd8\xff\xe0" + b"\x00" * 100)
+        self.request(server, "/api/categories",
+                     {"name": "Films", "slot": "movies", "folder": "", "kind": "movie"})
+        items = self.request(server, "/api/items")[2]["items"]
+        item_id = items[0]["id"]
+        status, _, _ = self.request(server, f"/thumb/{item_id}", authorized=False)
+        self.assertEqual(status, 200)
+
+    def test_video_media_info_column_in_db(self):
+        server, roots = self.serve("video", movies="films")
+        (roots["movies"] / "Movie.mp4").write_bytes(b"movie01")
+        self.request(server, "/api/categories",
+                     {"name": "Films", "slot": "movies", "folder": "", "kind": "movie"})
+        items = self.request(server, "/api/items")[2]["items"]
+        self.assertIn("watched", items[0])
+        item_id = items[0]["id"]
+        self.request(server, f"/api/items/{item_id}/info")
+        item = self.request(server, f"/api/items/{item_id}")[2]
+        self.assertIn("id", item)
+
     def test_static_files_no_404_on_missing_tmdb_svg(self):
         server, _ = self.serve("photos", photos="main")
         status, _, _ = self.request(server, "/app.css", authorized=False)

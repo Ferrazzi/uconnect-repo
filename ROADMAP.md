@@ -8,7 +8,7 @@ Last updated: 2026-12-15
 | UConnect Download | 0.4.5 |
 | UConnect Note | 0.3.3 |
 | UConnect Foto | 0.1.4 |
-| UConnect Video | 0.2.0 |
+| UConnect Video | 0.2.1 |
 
 ---
 
@@ -144,11 +144,14 @@ Last updated: 2026-12-15
 
 ---
 
-## Phase E — Video 0.2.1 (FFmpeg Engine)
-- ⚪ FFmpeg/FFprobe in Docker image
-- ⚪ Media analysis (codec, resolution, bitrate, tracks)
-- ⚪ Automatic video thumbnails
-- ⚪ Media info cache
+## Phase E — Video 0.2.1 (FFmpeg Engine) — DONE
+- 🟢 FFmpeg/FFprobe in Docker via apk install to persistent /data/runtime (with tmpfs)
+- 🟢 Media analysis via ffprobe (codec, resolution, bitrate, fps, audio/subtitle tracks)
+- 🟢 Automatic video thumbnails via ffmpeg (560px, cached)
+- 🟢 Media info cached in `media_info` column, served via `/api/items/<id>/info`
+- 🟢 Video thumbnails served via `/thumb/<id>` with fallback to local poster art
+- 🟢 Frontend: "Media info" button in video detail, art fallback to ffmpeg thumbnail
+- 🟢 3 new tests (probe, thumb fallback, media_info column)
 
 ---
 
@@ -180,4 +183,4 @@ Last updated: 2026-12-15
 
 ---
 
-## Progress: Phase A done, Phase C mostly done, Phase D done
+## Progress: Phase A done, Phase C mostly done, Phase D done, Phase E done

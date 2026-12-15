@@ -13,6 +13,8 @@ services:
     - ALL
     security_opt:
     - no-new-privileges:true
+    tmpfs:
+    - /tmp:size=256m
     environment:
       UCONNECT_MEDIA_KIND: video
       STATE_ROOT: /data/state
@@ -22,5 +24,19 @@ services:
     - ${APP_DATA_DIR}/hooks:/program:ro
     - ${APP_DATA_ROOT:-${APP_DATA_DIR}/data}:/data
     command:
-    - python
-    - /program/service.py
+    - sh
+    - -ec
+    - |
+      if [ ! -f /data/runtime/.done-ffmpeg-7.1 ]; then
+        mkdir -p /data/runtime/ffmpeg
+        apk --no-cache --root /data/runtime/ffmpeg --initdb \
+            --keys-dir /etc/apk/keys \
+            --repository "$(head -1 /etc/apk/repositories)" \
+            add ffmpeg 2>/dev/null || true
+        if [ -x /data/runtime/ffmpeg/usr/bin/ffprobe ]; then
+          touch /data/runtime/.done-ffmpeg-7.1
+        fi
+      fi
+      export PATH="/data/runtime/ffmpeg/usr/bin:$PATH"
+      export LD_LIBRARY_PATH="/data/runtime/ffmpeg/usr/lib:/data/runtime/ffmpeg/lib"
+      exec python /program/service.py

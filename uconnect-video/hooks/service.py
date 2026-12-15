@@ -125,7 +125,7 @@ class Handler(BaseHTTPRequestHandler):
             row = catalog.item(key)
             if mode == "art":
                 path = catalog.local_art(row) if catalog.kind == "video" else None
-            elif mode == "thumb" and catalog.kind == "photos":
+            elif mode == "thumb":
                 path = catalog.thumb(row)
             else:
                 path = catalog.file(row)
@@ -194,7 +194,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 if get:
                     return self.json(catalog.get_series(sid))
-        item = re.fullmatch(r"/api/items/([0-9a-f]{64})(?:/(candidates|metadata|next))?", route)
+        item = re.fullmatch(r"/api/items/([0-9a-f]{64})(?:/(candidates|metadata|next|info))?", route)
         if item:
             key, action = item.groups()
             if action is None:
@@ -209,6 +209,8 @@ class Handler(BaseHTTPRequestHandler):
             if action == "next" and get and catalog.kind == "video":
                 result = catalog.next_episode(key)
                 return self.json(result if result else {"next": None})
+            if action == "info" and get and catalog.kind == "video":
+                return self.json(catalog.probe_item(key))
         raise Error(404, "not_found")
 
     def serve(self):

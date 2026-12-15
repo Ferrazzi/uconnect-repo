@@ -11,7 +11,9 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import sqlite3
+import subprocess
 import tempfile
 import threading
 import time
@@ -179,9 +181,10 @@ class Catalog:
                 );
                 CREATE INDEX IF NOT EXISTS series_category ON series(category, title COLLATE NOCASE);
             """)
-            for col in ("series_id", "season_num", "episode_num"):
+            for col in ("series_id", "season_num", "episode_num", "media_info"):
                 try:
-                    db.execute("ALTER TABLE items ADD COLUMN %s %s" % (col, "TEXT" if col == "series_id" else "INTEGER"))
+                    db.execute("ALTER TABLE items ADD COLUMN %s TEXT" % col if col in ("series_id", "media_info") else
+                               "ALTER TABLE items ADD COLUMN %s INTEGER" % col)
                 except sqlite3.OperationalError:
                     pass
             db.execute("CREATE INDEX IF NOT EXISTS items_series ON items(series_id, season_num, episode_num)")
@@ -721,6 +724,102 @@ class Catalog:
                 years.add(row["year"])
         return sorted(years, reverse=True)
 
+    @staticmethod
+    def _ffprobe(path):
+        """Run ffprobe on a file and return parsed JSON, or None."""
+        exe = shutil.which("ffprobe")
+        if not exe:
+            return None
+        try:
+            result = subprocess.run(
+                [exe, "-v", "quiet", "-print_format", "json",
+                 "-show_format", "-show_streams", str(path)],
+                capture_output=True, timeout=30)
+            if result.returncode == 0:
+                return json.loads(result.stdout)
+        except (subprocess.TimeoutExpired, OSError, json.JSONDecodeError):
+            pass
+        return None
+
+    def probe_item(self, item_id):
+        """Probe a video file and cache media_info in the DB."""
+        row = self.item(item_id)
+        cached = row["media_info"]
+        if cached:
+            return json.loads(cached)
+        path = self.file(row)
+        info = self._ffprobe(path)
+        if not info:
+            return {}
+        media = {"duration": 0, "streams": []}
+        fmt = info.get("format", {})
+        media["duration"] = float(fmt.get("duration", 0))
+        media["bitrate"] = int(fmt.get("bit_rate", 0))
+        media["container"] = fmt.get("format_long_name", "")
+        for stream in info.get("streams", []):
+            entry = {"index": stream.get("index", 0), "codec": stream.get("codec_name", ""),
+                     "type": stream.get("codec_type", "")}
+            if entry["type"] == "video":
+                entry["width"] = stream.get("width", 0)
+                entry["height"] = stream.get("height", 0)
+                fps = stream.get("r_frame_rate", "0/1")
+                try:
+                    num, den = fps.split("/")
+                    entry["fps"] = round(int(num) / max(int(den), 1), 2)
+                except (ValueError, ZeroDivisionError):
+                    entry["fps"] = 0
+            elif entry["type"] == "audio":
+                entry["channels"] = stream.get("channels", 0)
+                entry["sampleRate"] = int(stream.get("sample_rate", 0))
+                entry["language"] = stream.get("tags", {}).get("language", "")
+            elif entry["type"] == "subtitle":
+                entry["language"] = stream.get("tags", {}).get("language", "")
+            media["streams"].append(entry)
+        with self.database() as db:
+            db.execute("UPDATE items SET media_info=? WHERE id=?", (json.dumps(media), item_id))
+        if media["duration"] > 0:
+            with self.database() as db:
+                db.execute("UPDATE items SET duration=? WHERE id=? AND duration=0", (media["duration"], item_id))
+        return media
+
+    def video_thumb(self, row):
+        """Generate a thumbnail for a video file using ffmpeg."""
+        path = self.file(row)
+        ext = path.suffix[1:].lower()
+        if ext in PHOTOS:
+            return self.thumb(row)
+        exe = shutil.which("ffmpeg")
+        if not exe:
+            art = self.local_art(row)
+            if art:
+                return art
+            raise Error(404, "not_found")
+        directory = self.state / "thumbnails"
+        directory.mkdir(exist_ok=True)
+        result = directory / (row["id"] + "-" + str(row["mtime"]) + ".jpg")
+        if result.exists():
+            return result
+        seek = min(max(row["duration"] * 0.1, 2), 300) if row["duration"] > 5 else 0
+        try:
+            fd, temp = tempfile.mkstemp(suffix=".jpg", dir=directory)
+            os.close(fd)
+            subprocess.run(
+                [exe, "-ss", str(int(seek)), "-i", str(path),
+                 "-frames:v", "1", "-vf", "scale=560:-1", "-q:v", "5",
+                 "-y", temp],
+                capture_output=True, timeout=30)
+            if os.path.getsize(temp) > 0:
+                os.replace(temp, result)
+                return result
+        except (subprocess.TimeoutExpired, OSError):
+            pass
+        finally:
+            pathlib.Path(temp).unlink(missing_ok=True)
+        art = self.local_art(row)
+        if art:
+            return art
+        raise Error(404, "not_found")
+
     def local_art(self, row):
         path = self.file(row)
         names = [path.with_suffix(".jpg"), path.with_name(path.stem + "-poster.jpg"),
@@ -730,6 +829,8 @@ class Catalog:
     def thumb(self, row):
         path = self.file(row)
         if path.suffix[1:].lower() not in PHOTOS:
+            if self.kind == "video":
+                return self.video_thumb(row)
             raise Error(404, "not_found")
         try:
             from PIL import Image, ImageOps

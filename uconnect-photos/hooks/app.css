@@ -294,6 +294,9 @@ dialog.viewer {padding:0;width:100vw;height:100dvh;max-width:none;max-height:non
   .series-info p {display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
   .series-info .button,.series-info button:not(.primary) {background:#261c3999;color:white;border-color:#ffffff30}
   .episode-grid {grid-template-columns:repeat(auto-fill,minmax(min(100%,140px),1fr))}
+  .info-section {margin-top:12px}
+  .media-info {margin-top:8px}
+  .media-info p {font-size:13px;margin:3px 0}
   .episode-tile .art {aspect-ratio:2/3}
   @media(max-width:780px) {
     .series-header {min-height:160px;padding:16px}
