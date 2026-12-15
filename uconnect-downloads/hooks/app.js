@@ -36,6 +36,11 @@ let filter='all', selectedJob=null, initial=true, actionInFlight=false;
 const narrow=matchMedia('(max-width:710px)');
 const shortcuts=Array.from(document.querySelectorAll('.sidebar [data-filter]'));
 const search=document.getElementById('queue-search');
+const searchLabel=search.closest('label'),wideHeader=matchMedia('(min-width:1101px)');
+function placeSearch(){
+  (wideHeader.matches?$('header-search'):$('queue-summary')).append(searchLabel);
+}
+wideHeader.addEventListener('change',placeSearch);placeSearch();
 const settingsDialog=document.getElementById('settings-dialog'), filesDialog=document.getElementById('files-dialog');
 const browserDialog=$('browser-dialog'), browserLink=$('browser-link'), browserStatus=$('browser-status');
 const browserForm=$('browser-form'), directLink=$('browser-direct-url'), browserFile=$('browser-file');
@@ -153,10 +158,10 @@ function connectionStatus(state,label){
   $('connection').title=t(label);
 }
 
-const categories={all:'Queue',active:'Active',paused:'Paused',waiting:'Action required',done:'Completed',failed:'Errors'};
+const categories={all:'Queue',active:'Active',queued:'Queued',paused:'Paused',waiting:'Action required',done:'Completed',torrent:'Torrent',failed:'Errors'};
 const jobBytes=job=>bytes(job.received||0)+(job.total?' / '+bytes(job.total):'');
 const jobStatus=job=>t(states[job.status]||job.status);
-const matchesFilter=(job,key)=>key==='all'||groups[key].includes(job.status);
+const matchesFilter=(job,key)=>key==='all'||(key==='queued'?job.status==='queued':key==='torrent'?job.kind==='torrent':(groups[key]||[]).includes(job.status));
 
 function showCompose(show){
   compose.hidden=!show;
@@ -304,7 +309,7 @@ async function operate(job,action){
     await api('/api/jobs/'+job.id+'/'+action,{});
     await refresh();
   }catch(e){message.textContent=e.message;}
-  finally{actionInFlight=false;renderDetail();}
+  finally{actionInFlight=false;render();}
 }
 
 async function openBrowserStep(job){
@@ -446,6 +451,7 @@ function closeSettings(){
   settingsOpen.focus();
 }
 $('settings-close').onclick=closeSettings;
+$('sidebar-settings').onclick=()=>settingsOpen.click();
 languageForm.onsubmit=async event=>{
   event.preventDefault();
   const save=languageForm.querySelector('button[type="submit"]');

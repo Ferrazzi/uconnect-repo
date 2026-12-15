@@ -169,3 +169,5 @@ function setWebLanguage(language){
 }
 
 Object.assign(italian,{'Download and transfer manager':'Gestione download e trasferimenti','Download details':'Dettagli download'});
+
+Object.assign(italian,{'Home':'Home','Torrent':'Torrent','Queued':'In coda'});

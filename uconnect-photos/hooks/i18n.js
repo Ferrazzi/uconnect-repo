@@ -55,3 +55,5 @@ Object.assign(it, {"Live Photos":"Live Photos","Play motion":"Riproduci moviment
 en.invalid_album="Invalid name or album.";
 
 Object.assign(it,{"Your personal photo gallery":"La tua galleria personale","Movies, TV shows and personal videos":"Film, serie TV e video personali","Featured":"In evidenza","Details":"Dettagli","From your library":"Dalla tua libreria","Open photo":"Apri foto"});
+
+Object.assign(it,{"Grid view":"Vista griglia","List view":"Vista elenco","Memories":"Ricordi","All photos":"Tutte le foto","remaining":"rimanenti"});

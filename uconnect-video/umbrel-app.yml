@@ -1,7 +1,7 @@
 manifestVersion: 1
 id: uconnect-video
 name: UConnect Video
-version: "0.1.1"
+version: "0.1.2"
 tagline: A personal library for movies, series and home videos
 description: Connect folders to categories and browse your library of movies, series and personal videos. Read
   local NFO metadata and posters or match titles with TMDB. Stream and resume compatible videos.
@@ -9,8 +9,8 @@ developer: UConnect
 website: https://github.com/Ferrazzi/uconnect-repo
 repo: https://github.com/Ferrazzi/uconnect-repo
 support: https://github.com/Ferrazzi/uconnect-repo/issues
-icon: https://raw.githubusercontent.com/Ferrazzi/uconnect-repo/main/uconnect-video/hooks/icon.png?v=0.1.1
-releaseNotes: A dedicated video icon with the UConnect wordmark.
+icon: https://raw.githubusercontent.com/Ferrazzi/uconnect-repo/main/uconnect-video/hooks/icon.png?v=0.1.2
+releaseNotes: Responsive Umbrel-inspired interface, redesigned library and navigation for desktop and mobile.
 gallery: []
 category: media
 port: 8768

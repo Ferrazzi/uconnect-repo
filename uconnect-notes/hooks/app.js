@@ -12,6 +12,12 @@ const notes=new Map(), taskLists=new Map(), narrow=matchMedia('(max-width:710px)
 let workspace='', current=null, draft=null, dirty=false, editing=false, initial=true;
 let saving=false, loading=false, recorder=null, recordingPending=false, uploading=false, generation=0;
 let cardView=localStorage.getItem('notes-view')!=='list';
+const searchLabel=$('query').closest('label'),searchHome=searchLabel.parentElement,wideHeader=matchMedia('(min-width:1101px)');
+function placeSearch(){
+  if(wideHeader.matches)$('header-search').append(searchLabel);
+  else searchHome.insertBefore(searchLabel,searchHome.querySelector('.list-controls'));
+}
+wideHeader.addEventListener('change',placeSearch);placeSearch();
 let selectedList=null,view='all', filter='', connection='connecting', lastSync=null, refreshTimer, noticeTimer, settingsSection='storage';
 const storage=new URL('/?dialog=app-settings&app=uconnect-notes&view=storage',location.origin);
 storage.port='';
@@ -408,7 +414,7 @@ function open(entry,fresh=false,showMobile=true){
     $('title').value=draft.title;body.value=draft.body;$('group').value=draft.group;$('tags').value=draft.tags.join(', ');
     $('pin').checked=draft.pinned;
     if(showMobile)notebook.dataset.mobilePane='detail';
-  }else if(showMobile)notebook.dataset.mobilePane='list';
+  }else notebook.dataset.mobilePane='list';
   setEditing(fresh);
   renderList();
 }
@@ -866,6 +872,7 @@ $('task-filter').onchange=renderList;
 $('refresh').onclick=$('settings-sync').onclick=()=>load(true);
 for(const button of $('settings-nav').querySelectorAll('[data-section]'))button.onclick=()=>showSettings(button.dataset.section);
 $('settings-open').onclick=()=>showSettings();
+$('sidebar-settings').onclick=()=>showSettings();
 $('settings-close').onclick=closeSettings;
 form.oninput=event=>{
   if(editing&&['title','body','group','tags','pin'].includes(event.target.id)){
