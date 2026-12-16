@@ -184,8 +184,8 @@ Last updated: 2026-12-15
 - 🟢 Offline downloads (Android: SQLite + local playback)
 - 🟢 User profiles (server: CRUD, PIN, avatar colors)
 - 🟢 Parental controls (server: max_rating per profile)
-- ⚪ Android TV
+- 🟢 Android TV (Leanback BrowseSupportFragment, D-pad navigation, ExoPlayer)
 
 ---
 
-## Progress: Phase A–H done (server + Android), Phase G Android done (ExoPlayer/HLS/PiP), Android TV pending
+## Progress: Phase A–H fully complete (server + Android + TV). All phases done.
