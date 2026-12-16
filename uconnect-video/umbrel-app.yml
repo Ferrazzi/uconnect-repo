@@ -1,19 +1,19 @@
 manifestVersion: 1
 id: uconnect-video
 name: UConnect Video
-version: "0.5.0"
+version: "0.5.1"
 tagline: A personal library for movies, series and home videos
 description: Connect folders to categories and browse your library of movies, series and personal
-  videos. Automatically group TV shows into series with seasons and episodes. Read local NFO metadata
-  and posters or match titles with TMDB. Stream any format via HLS transcoding (FFmpeg), discover
-  subtitles (SRT/VTT/ASS), view media info, and manage user profiles with parental controls.
+  videos. Add external drives and network shares as extra sources. Automatically group TV shows into
+  series with seasons and episodes. Read local NFO metadata and posters or match titles with TMDB.
+  Stream any format via HLS transcoding (FFmpeg), discover subtitles (SRT/VTT/ASS), view media info,
+  and manage user profiles with parental controls.
 developer: UConnect
 website: https://github.com/Ferrazzi/uconnect-repo
 repo: https://github.com/Ferrazzi/uconnect-repo
 support: https://github.com/Ferrazzi/uconnect-repo/issues
 icon: https://raw.githubusercontent.com/Ferrazzi/uconnect-repo/main/uconnect-video/hooks/icon.png?v=0.1.4
-releaseNotes: Fix duplicate CSS declarations, fix NFO year parsing to return integer, shared runtime synced with
-  Photos 0.1.4.
+releaseNotes: Add external drives and network shares folder access for video categories.
 gallery: []
 category: media
 port: 8768
@@ -41,4 +41,18 @@ folderAccess:
   mounts:
   - service: web
     targetPath: /personal
+    readOnly: true
+- id: external
+  name: External media source
+  note: Optional read-only source for external drives.
+  mounts:
+  - service: web
+    targetPath: /external
+    readOnly: true
+- id: network
+  name: Mounted network media source
+  note: Optional read-only source for network shares.
+  mounts:
+  - service: web
+    targetPath: /network
     readOnly: true

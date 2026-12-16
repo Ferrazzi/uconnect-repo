@@ -279,7 +279,7 @@ def create_server(kind, state, roots, bind):
 if __name__ == "__main__":
     kind = os.environ.get("UCONNECT_MEDIA_KIND", "photos")
     port = int(os.environ.get("PORT", "8767" if kind == "photos" else "8768"))
-    slots = ("photos", "external", "network") if kind == "photos" else ("movies", "series", "personal")
+    slots = ("photos", "external", "network") if kind == "photos" else ("movies", "series", "personal", "external", "network")
     roots = {}
     for slot in slots:
         granted = pathlib.Path("/" + slot)
