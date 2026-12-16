@@ -181,11 +181,11 @@ Last updated: 2026-12-15
 ---
 
 ## Phase H — Premium Features
-- ⚪ Offline downloads
+- 🟢 Offline downloads (Android: SQLite + local playback)
 - 🟢 User profiles (server: CRUD, PIN, avatar colors)
 - 🟢 Parental controls (server: max_rating per profile)
 - ⚪ Android TV
 
 ---
 
-## Progress: Phase A–H done (server, profiles/parental), Phase C complete, Phase G Android pending
+## Progress: Phase A–H done (server + Android), Phase G Android done (ExoPlayer/HLS/PiP), Android TV pending
